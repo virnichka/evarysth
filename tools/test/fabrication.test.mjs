@@ -76,7 +76,7 @@ test("generer-stl --quantite=7 --coloris --cf --3mf : exemplaires sur plusieurs 
 });
 
 test("generer-stl : coloris inconnu et quantité invalide refusés", () => {
-  assert.notEqual(node("generer-stl.mjs", ["passe-cable", "--impression", "--coloris=rose", "--sortie=/tmp/x"]).status, 0);
+  assert.notEqual(node("generer-stl.mjs", ["passe-cable", "--impression", "--coloris=fluo", "--sortie=/tmp/x"]).status, 0);
   assert.notEqual(node("generer-stl.mjs", ["passe-cable", "--impression", "--quantite=0", "--sortie=/tmp/x"]).status, 0);
   assert.notEqual(node("generer-stl.mjs", ["passe-cable", "--quantite=2", "--sortie=/tmp/x"]).status, 0, "--quantite sans --impression");
 });

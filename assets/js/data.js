@@ -564,6 +564,35 @@ EVARYSTH.estMm = prm => Boolean(prm) && !EVARYSTH.estCompte(prm) && !EVARYSTH.es
 EVARYSTH.option = (prm, id) => (prm.options || []).find(o => o.id === id);
 /* Produit sans cote en mm (seulement des comptes ou des choix) : textes « options » au lieu de « cotes » sur la fiche */
 EVARYSTH.sansCote = p => !(p.custom && p.custom.params || []).some(EVARYSTH.estMm);
+/* Nuancier commun : chaque produit propose ses coloris conseillés (`colors`, 2 ou 3, le 1er par défaut), puis toutes
+   les teintes ci-dessous (« Plus de coloris » sur la fiche). `paletteComplete: false` sur un produit le limite à ses
+   coloris conseillés (teinte indisponible dans sa matière). Un coloris conseillé garde sa teinte s'il partage un id. */
+EVARYSTH.palette = [
+  { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
+  { id: "gris", label: "Gris béton", hex: "#8a8c8e" },
+  { id: "gris-clair", label: "Gris clair", hex: "#c9c8c4" },
+  { id: "blanc", label: "Blanc", hex: "#ecebe6" },
+  { id: "sable", label: "Sable", hex: "#d8c39a" },
+  { id: "moka", label: "Moka", hex: "#5b4034" },
+  { id: "terracotta", label: "Terracotta", hex: "#c0643f", roughness: 0.7 },
+  { id: "orange", label: "Orange vif", hex: "#e8602c" },
+  { id: "moutarde", label: "Jaune moutarde", hex: "#d4a72c" },
+  { id: "rouge", label: "Rouge brique", hex: "#a8382f" },
+  { id: "rose", label: "Rose poudré", hex: "#dca8a4", roughness: 0.62 },
+  { id: "violet", label: "Violet prune", hex: "#6a4c93" },
+  { id: "marine", label: "Bleu nuit", hex: "#2e3e5c" },
+  { id: "bleu", label: "Bleu lagon", hex: "#5fa8d3" },
+  { id: "sauge", label: "Vert sauge", hex: "#9aa88c" },
+  { id: "olive", label: "Vert olive", hex: "#6f7a45" },
+  { id: "foret", label: "Vert forêt", hex: "#2f4a3a" }
+];
+/* Coloris proposés pour un produit : ses coloris conseillés, puis le reste du nuancier (sauf paletteComplete: false) */
+EVARYSTH.colorisDe = p => {
+  const propres = (p && p.colors) || [];
+  if (!propres.length || p.paletteComplete === false) return propres;
+  const ids = new Set(propres.map(c => c.id));
+  return [...propres, ...EVARYSTH.palette.filter(c => !ids.has(c.id))];
+};
 /* Droit de rétractation (CGV, article 8) : seul un article sur-mesure qui porte au moins une cote en mm en est exclu
    (art. L221-28 3°) ; un article composé uniquement de comptes et de choix (liste fermée de la fiche) garde les 14 jours,
    comme une taille standard. Même règle sur la fiche, dans le panier et dans le Worker. */

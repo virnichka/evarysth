@@ -19,7 +19,7 @@ export function ligneLisible(l) {
       return i >= 0 ? `${LETTRES[i]} · ${p.custom.params[i].label} : ${EVARYSTH.texteCote(p.custom.params[i], x)}` : `${k} : ${x} mm`;
     });
   } catch { /* métadonnées absentes ou anciennes */ }
-  const col = p && (p.colors || []).find(c => c.id === m.coloris);
+  const col = p && EVARYSTH.colorisDe(p).find(c => c.id === m.coloris);
   return {
     nom: l.nom,
     quantite: l.quantite,

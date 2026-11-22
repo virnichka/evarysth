@@ -56,7 +56,7 @@ function lireLigne(it, n) {
     }
   } else throw new ErreurPanier(`Ligne ${n} : version inconnue.`);
 
-  const colors = p.colors || [];
+  const colors = EVARYSTH.colorisDe(p);
   let coloris = null;
   if (colors.length) {
     coloris = colors.find(c => c.id === it.color);
