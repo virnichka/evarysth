@@ -174,7 +174,7 @@ function universePage(u) {
     <nav class="crumbs" aria-label="Fil d'Ariane"><a href="catalogue/">Catalogue</a> / <span>${esc(u.name)}</span></nav>
     <header class="page-head page-head--u" data-u="${u.id}">
       <span class="mono eyebrow">Univers ${u.code} · ${nHacks(list.length)}</span>
-      <h1>${esc(u.name)} <em>${esc(u.sub)}</em></h1>
+      <h1>${esc(u.name)}</h1>
       <p>${esc(u.pitch)}</p>
     </header>
     ${staticList(list)}

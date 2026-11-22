@@ -136,7 +136,7 @@
   /* ---------- Accueil ---------- */
   const nHacks = n => n + (n > 1 ? " hacks" : " hack");
   const inFamily = u => EVARYSTH.products.filter(p => p.universe === u.id);
-  const heading = u => `<h2>${u.name} <em>${u.sub}</em></h2>`;
+  const heading = u => `<h2>${u.name}</h2>`;
 
   function renderHome() {
     /* Carrousel des univers : une grande carte par famille, à balayer */
@@ -231,7 +231,7 @@
       <nav class="crumbs" aria-label="Fil d'Ariane"><a href="catalogue/">Catalogue</a> / <span>${u.name}</span></nav>
       <header class="page-head page-head--u" data-u="${u.id}">
         <span class="mono eyebrow">Univers ${u.code} · ${nHacks(list.length)}</span>
-        <h1>${u.name} <em>${u.sub}</em></h1>
+        <h1>${u.name}</h1>
         <p>${u.pitch}</p>
       </header>
       <div class="toolbar">
@@ -246,7 +246,7 @@
       <section class="related">
         <h2 class="mono">AUTRES UNIVERS</h2>
         <div class="chips">${EVARYSTH.universes.filter(x => x.id !== id).map(x =>
-          `<a class="chip" href="univers/${x.id}/"><span class="mono code">${x.code}</span>${x.name} <em>${x.sub}</em><span class="arrow">→</span></a>`).join("")}</div>
+          `<a class="chip" href="univers/${x.id}/"><span class="mono code">${x.code}</span>${x.name}<span class="arrow">→</span></a>`).join("")}</div>
       </section>`;
   }
 
