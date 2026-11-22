@@ -246,7 +246,6 @@ main { padding: 0 var(--gutter); max-width: 1320px; margin: 0 auto; }
 .card__media { aspect-ratio: 4 / 3; display: grid; place-items: center; background: var(--tint, var(--bg-3)); position: relative; color: var(--text); }
 .card__media .shape { width: 46%; transition: transform .5s var(--ease); }
 .card:hover .card__media .shape { transform: scale(1.08) rotate(-3deg); }
-.card__badge { position: absolute; left: 12px; bottom: 12px; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; background: var(--inv); color: var(--inv-text); }
 .card__body { padding: 18px 20px 20px; display: flex; flex-direction: column; flex: 1; }
 .card__u { font-size: 13px; font-weight: 600; color: var(--muted); }
 .card h3 { font: 600 18px/1.25 var(--sans); letter-spacing: -.01em; margin-top: 2px; }
@@ -398,9 +397,7 @@ main { padding: 0 var(--gutter); max-width: 1320px; margin: 0 auto; }
 .card__step--prev { left: 10px; } .card__step--next { right: 10px; }
 .card:hover .card__step, .card__step:focus-visible { opacity: 1; }
 @media (hover: none) { .card__step { display: none; } }
-.card__media.has-photo .card__badge, .card__media.has-photo .fav { z-index: 3; }
-.card__media.has-photo .card__badge { pointer-events: none; }
-.card__media.has-photo:has(.card__dots) .card__badge { bottom: auto; top: 12px; }
+.card__media.has-photo .fav { z-index: 3; }
 /* Écrans étroits : vue 3D compacte, épinglée sous l'en-tête seulement tant que les curseurs sur-mesure sont à l'écran
    (classe .is-pinned posée par app.js) ; l'en-tête de la fiche se masque au défilement vers le bas (body.header-cache) */
 @media (max-width: 900px) {

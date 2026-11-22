@@ -3,13 +3,13 @@
 window.EVARYSTH = window.EVARYSTH || {};
 
 EVARYSTH.universes = [
-  { id: "balcon", code: "01", name: "Balcon & Extérieur", short: "Balcon", sub: "sans percer",
+  { id: "balcon", code: "01", name: "Balcon & Extérieur", short: "Balcon",
     pitch: "Tout se clipse sur votre garde-corps. Zéro trou, zéro souci avec le propriétaire." },
-  { id: "bureau", code: "02", name: "Bureau, Tech & Auto", short: "Bureau", sub: "bien rangés",
+  { id: "bureau", code: "02", name: "Bureau, Tech & Auto", short: "Bureau",
     pitch: "Câbles, casques, affaires de voiture : chaque chose à sa place, à portée de main." },
-  { id: "meubles", code: "03", name: "Meubles & Rangement", short: "Meubles", sub: "malins",
+  { id: "meubles", code: "03", name: "Meubles & Rangement", short: "Meubles",
     pitch: "Les petites pièces qui manquaient à vos meubles du commerce." },
-  { id: "deco", code: "04", name: "Déco & Objets", short: "Déco", sub: "à poser",
+  { id: "deco", code: "04", name: "Déco & Objets", short: "Déco",
     pitch: "Des pièces à exposer, imprimées à la taille de votre étagère." }
 ];
 

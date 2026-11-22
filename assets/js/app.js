@@ -122,7 +122,7 @@
   const card = p => `
     <article class="card">
       <a class="card__link" href="produits/${p.id}/" aria-label="${p.name}"></a>
-      <div class="card__media${(p.photos && p.photos.length) || p.model ? " has-photo" : ""}" data-u="${p.universe}">${EVARYSTH.shapeSVG(p.shape)}${cardPhotos(p)}<span class="card__badge">Sur-mesure possible</span>
+      <div class="card__media${(p.photos && p.photos.length) || p.model ? " has-photo" : ""}" data-u="${p.universe}">${EVARYSTH.shapeSVG(p.shape)}${cardPhotos(p)}
         <button class="fav ${EVARYSTH.favs.has(p.id) ? "is-on" : ""}" data-fav="${p.id}" aria-pressed="${EVARYSTH.favs.has(p.id)}" aria-label="Ajouter ${p.name} aux favoris">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg></button></div>
       <div class="card__body">
@@ -136,7 +136,7 @@
   /* ---------- Accueil ---------- */
   const nHacks = n => n + (n > 1 ? " hacks" : " hack");
   const inFamily = u => EVARYSTH.products.filter(p => p.universe === u.id);
-  const heading = u => `<h2>${u.name} <em>${u.sub}</em></h2>`;
+  const heading = u => `<h2>${u.name}</h2>`;
 
   function renderHome() {
     /* Carrousel des univers : une grande carte par famille, à balayer */
@@ -231,7 +231,7 @@
       <nav class="crumbs" aria-label="Fil d'Ariane"><a href="catalogue/">Catalogue</a> / <span>${u.name}</span></nav>
       <header class="page-head page-head--u" data-u="${u.id}">
         <span class="mono eyebrow">Univers ${u.code} · ${nHacks(list.length)}</span>
-        <h1>${u.name} <em>${u.sub}</em></h1>
+        <h1>${u.name}</h1>
         <p>${u.pitch}</p>
       </header>
       <div class="toolbar">
@@ -246,7 +246,7 @@
       <section class="related">
         <h2 class="mono">AUTRES UNIVERS</h2>
         <div class="chips">${EVARYSTH.universes.filter(x => x.id !== id).map(x =>
-          `<a class="chip" href="univers/${x.id}/"><span class="mono code">${x.code}</span>${x.name} <em>${x.sub}</em><span class="arrow">→</span></a>`).join("")}</div>
+          `<a class="chip" href="univers/${x.id}/"><span class="mono code">${x.code}</span>${x.name}<span class="arrow">→</span></a>`).join("")}</div>
       </section>`;
   }
 
