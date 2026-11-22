@@ -37,7 +37,7 @@ try {
   const p = produit(id);
   if (!Number.isInteger(quantite) || quantite < 1 || quantite > 99) throw new Error("--quantite : entier de 1 à 99");
   if (quantite > 1 && !impression) throw new Error("--quantite ne sert qu'avec --impression");
-  const colors = p.colors || [], col = opt("coloris") ? colors.find(c => c.id === opt("coloris")) : colors[0];
+  const colors = EVARYSTH.colorisDe(p), col = opt("coloris") ? colors.find(c => c.id === opt("coloris")) : colors[0];
   if (opt("coloris") && !col) throw new Error(`${p.id} : coloris « ${opt("coloris")} » inconnu (${colors.map(c => c.id).join(", ") || "aucun"})`);
   const valeurs = Object.fromEntries(args.filter(x => !x.startsWith("--") && x.includes("=")).map(x => x.split("=")));
   const v = cotes(p, { taille: opt("taille"), valeurs }), jeu = jeuProduit(p);

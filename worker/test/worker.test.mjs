@@ -66,7 +66,7 @@ test("panier refusé : cotes hors bornes, hors pas, inconnues, produit/coloris/q
     { ...tablette, values: { a: 45, b: 220, z: 1 } },
     { ...tablette, values: { a: "45", b: 220 } },
     { ...tablette, id: "inexistant" },
-    { ...tablette, color: "violet" },
+    { ...tablette, color: "fluo" },
     { ...tablette, qty: 0 },
     { ...tablette, qty: 1.5 },
     { id: "tablette-rambarde", mode: "standard", variant: 9, color: "noir", qty: 1 },

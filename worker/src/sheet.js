@@ -63,7 +63,7 @@ function ligneArticle(l) {
     const prm = k => p && p.custom.params.find(x => x.key === k);
     try { taille = Object.entries(JSON.parse(m.cotes_mm || "{}")).map(([k, v]) => `${k}=${prm(k) && !EVARYSTH.estMm(prm(k)) ? EVARYSTH.texteCote(prm(k), v) : v}`).join(" "); } catch { /* cotes illisibles */ }
   }
-  const col = p && (p.colors || []).find(c => c.id === m.coloris);
+  const col = p && EVARYSTH.colorisDe(p).find(c => c.id === m.coloris);
   const matiere = m.matiere || (p && EVARYSTH.matiere ? EVARYSTH.matiere(p).label : "");
   return [m.produit || l.nom, taille || "—", ...(matiere ? [matiere] : []), (col && col.label) || m.coloris || "—", `×${l.quantite}`].join(" · ");
 }

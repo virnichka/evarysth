@@ -289,7 +289,7 @@
       qty: 1,
       color: 0
     };
-    const colors = p.colors || [];
+    const colors = EVARYSTH.colorisDe(p), nbConseil = (p.colors || []).length;
     const mat = EVARYSTH.matiere(p);
     const LETTERS = ["A", "B", "C"];
     /* Sans cote en mm (comptes, choix) : « configurations » et « options » au lieu de « tailles » et « cotes » */
@@ -358,7 +358,8 @@ ${colors.length ? `
           <div class="colors" role="radiogroup" aria-label="Coloris">
             <span class="label">Coloris <span class="colors__name" id="color-name"></span></span>
             <div class="colors__list">
-              ${colors.map((c, i) => `<button type="button" class="swatch" role="radio" data-color="${i}" style="--c:${c.hex}" aria-label="${c.label}" title="${c.label}"></button>`).join("")}
+              ${colors.map((c, i) => `<button type="button" class="swatch${i >= nbConseil ? " swatch--plus" : ""}" role="radio" data-color="${i}" style="--c:${c.hex}" aria-label="${c.label}" title="${c.label}"${i >= nbConseil ? " hidden" : ""}></button>`).join("")}
+              ${colors.length > nbConseil ? `<button type="button" class="swatch-more" id="color-more" aria-expanded="false" aria-label="Voir les ${colors.length - nbConseil} autres coloris">+${colors.length - nbConseil}</button>` : ""}
             </div>
           </div>` : ""}
 
@@ -427,6 +428,14 @@ ${colors.length ? `
       </div>`;
 
     const values = () => state.mode === "custom" ? state.custom : p.variants.options[state.variant].values;
+
+    /* « +N » : déplie le nuancier complet sous les coloris conseillés */
+    function montrerColoris(focus) {
+      const plus = $("#color-more"); if (!plus) return;
+      root.querySelectorAll(".swatch--plus").forEach(b => { b.hidden = false; });
+      plus.hidden = true; plus.setAttribute("aria-expanded", "true");
+      if (focus) { const b = root.querySelector(".swatch--plus"); if (b) b.focus(); }
+    }
 
     function update() {
       root.querySelectorAll(".segmented [data-mode]").forEach(b => { const on = b.dataset.mode === state.mode; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", on); });
@@ -530,6 +539,7 @@ ${colors.length ? `
         }
       }
       const o = e.target.closest("[data-variant]"); if (o) { state.variant = +o.dataset.variant; update(); pulse(); }
+      if (e.target.closest("#color-more")) { montrerColoris(true); return; }
       const c = e.target.closest("[data-color]");
       if (c) { state.color = +c.dataset.color; if (viewer) viewer.setColor(colors[state.color]); showView(0); update(); }
       const q = e.target.closest("[data-q]"); if (q) { state.qty = Math.max(1, Math.min(20, state.qty + +q.dataset.q)); update(); }

@@ -97,7 +97,9 @@ pas un gabarit de forme.
    français, ton du site, sans promesse invérifiable (étanche, alimentaire…).
    **Coloris : toujours 2 ou 3** dans `colors: [{ id, label, hex, roughness?, metalness? }]`,
    jamais un seul ni plus de 3 : le noir mat Evarysth + 1 ou 2 teintes qui conviennent à l'objet
-   (ex. couleur des photos, teinte naturelle du sujet). Le 1er coloris est celui affiché par défaut.
+   (ex. couleur des photos, teinte naturelle du sujet). Le 1er coloris est celui affiché par défaut. Ce sont les coloris
+   conseillés : la fiche propose ensuite tout le nuancier commun `EVARYSTH.palette` (`EVARYSTH.colorisDe(p)`, aussi
+   dans le Worker et `generer-stl`) ; `paletteComplete: false` limite un produit à ses coloris conseillés.
 6. **Vérification** : `node tools/verifier-geometrie.mjs <id> --mettre-a-jour` (ajoute sa référence ; étanche, solides,
    cotes, paroi, fiche d'impression ; temps de calcul : viser < 100 ms, 300 ms au plus), puis `cd tools && node --test`
    (tout vert), `node tools/generer-stl.mjs <id> --impression` aux cotes max, puis serveur local (`python3 -m http.server`, fiche ouverte sans drapeau) + Playwright
