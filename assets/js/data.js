@@ -248,7 +248,7 @@ EVARYSTH.products = [
     ]),
     colors: [
       { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-      { id: "gris", label: "Gris clair", hex: "#c9c8c4", roughness: 0.68 },
+      { id: "gris-clair", label: "Gris clair", hex: "#c9c8c4", roughness: 0.68 },
       { id: "sable", label: "Sable", hex: "#cdb894", roughness: 0.66 }
     ],
     impression: { matiere: "petg", orientation: POSE.debout, supports: false, parPlateau: 1,
@@ -283,7 +283,7 @@ EVARYSTH.products = [
     variants: sizes("Largeur", [["Compact", "60 mm, 3 crochets", { a: 60, b: 60, c: 110 }], ["Standard", "75 mm, 4 crochets", { a: 75, b: 75, c: 120 }], ["Large", "120 mm, 6 crochets", { a: 120, b: 80, c: 130 }]]),
     colors: [
       { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-      { id: "cacao", label: "Brun cacao", hex: "#5b463d", roughness: 0.62 },
+      { id: "moka", label: "Brun cacao", hex: "#5b463d", roughness: 0.62 },
       { id: "blanc", label: "Blanc", hex: "#ecebe6", roughness: 0.6 }
     ],
     impression: { matiere: "pla", orientation: POSE.surLeCote, supports: false, parPlateau: 6,
@@ -358,7 +358,7 @@ EVARYSTH.products = [
     variants: sizes("Longueur du distributeur", [["Compact", "environ 6 œufs", { a: 214 }], ["Moyen", "environ 7 œufs", { a: 244 }], ["Grand", "environ 8 œufs", { a: 274 }]]),
     colors: [
       { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-      { id: "coquille", label: "Coquille d'œuf", hex: "#ece3d2", roughness: 0.7 }
+      { id: "blanc", label: "Coquille d'œuf", hex: "#ece3d2", roughness: 0.7 }
     ],
     impression: { matiere: "petg", orientation: POSE.enDiagonale, supports: true, parPlateau: 1,
       remarques: "Couché sur un flanc, en diagonale du plateau (il est plus long que le plateau). Supports sous les berceaux et dans la boucle." },
@@ -395,7 +395,7 @@ EVARYSTH.products = [
     variants: sizes("Largeur du sac à plat", [["S", "≈ 110 mm", { a: 110 }], ["M", "≈ 140 mm", { a: 140 }], ["L", "≈ 180 mm", { a: 180 }]]),
     colors: [
       { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-      { id: "cafe", label: "Brun café", hex: "#5b3a29", roughness: 0.62 },
+      { id: "moka", label: "Brun café", hex: "#5b3a29", roughness: 0.62 },
       { id: "sauge", label: "Vert sauge", hex: "#8fa58a", roughness: 0.65 }
     ],
     impression: { matiere: "petg", orientation: POSE.debout, supports: false, parPlateau: 3,
@@ -471,7 +471,7 @@ EVARYSTH.products = [
     variants: sizes("Hauteur", [["S", "100 mm", { a: 100 }], ["M", "150 mm", { a: 150 }], ["L", "200 mm", { a: 200 }]]),
     colors: [
       { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-      { id: "marbre", label: "Blanc marbre", hex: "#e6e2d8", roughness: 0.5 },
+      { id: "blanc", label: "Blanc marbre", hex: "#e6e2d8", roughness: 0.5 },
       { id: "bronze", label: "Bronze", hex: "#9a7240", roughness: 0.38, metalness: 0.55 }
     ],
     impression: { matiere: "asa", orientation: POSE.debout, supports: true, parPlateau: 6,
@@ -568,24 +568,26 @@ EVARYSTH.sansCote = p => !(p.custom && p.custom.params || []).some(EVARYSTH.estM
    les teintes ci-dessous (« Plus de coloris » sur la fiche). `paletteComplete: false` sur un produit le limite à ses
    coloris conseillés (teinte indisponible dans sa matière). Un coloris conseillé garde sa teinte s'il partage un id. */
 EVARYSTH.palette = [
-  { id: "noir", label: "Noir mat", hex: "#2a2a2a" },
-  { id: "gris", label: "Gris béton", hex: "#8a8c8e" },
-  { id: "gris-clair", label: "Gris clair", hex: "#c9c8c4" },
-  { id: "blanc", label: "Blanc", hex: "#ecebe6" },
-  { id: "sable", label: "Sable", hex: "#d8c39a" },
-  { id: "moka", label: "Moka", hex: "#5b4034" },
-  { id: "terracotta", label: "Terracotta", hex: "#c0643f", roughness: 0.7 },
-  { id: "orange", label: "Orange vif", hex: "#e8602c" },
-  { id: "moutarde", label: "Jaune moutarde", hex: "#d4a72c" },
-  { id: "rouge", label: "Rouge brique", hex: "#a8382f" },
-  { id: "rose", label: "Rose poudré", hex: "#dca8a4", roughness: 0.62 },
-  { id: "violet", label: "Violet prune", hex: "#6a4c93" },
-  { id: "marine", label: "Bleu nuit", hex: "#2e3e5c" },
-  { id: "bleu", label: "Bleu lagon", hex: "#5fa8d3" },
-  { id: "sauge", label: "Vert sauge", hex: "#9aa88c" },
-  { id: "olive", label: "Vert olive", hex: "#6f7a45" },
-  { id: "foret", label: "Vert forêt", hex: "#2f4a3a" }
+  { id: "noir", label: "Noir mat", hex: "#2a2a2a", famille: "neutres" },
+  { id: "gris", label: "Gris béton", hex: "#8a8c8e", famille: "neutres" },
+  { id: "gris-clair", label: "Gris clair", hex: "#c9c8c4", famille: "neutres" },
+  { id: "blanc", label: "Blanc", hex: "#ecebe6", famille: "neutres" },
+  { id: "sable", label: "Sable", hex: "#d8c39a", famille: "neutres" },
+  { id: "moka", label: "Moka", hex: "#5b4034", famille: "terre" },
+  { id: "terracotta", label: "Terracotta", hex: "#c0643f", famille: "terre", roughness: 0.7 },
+  { id: "rouge", label: "Rouge brique", hex: "#a8382f", famille: "terre" },
+  { id: "orange", label: "Orange vif", hex: "#e8602c", famille: "vifs" },
+  { id: "moutarde", label: "Jaune moutarde", hex: "#d4a72c", famille: "vifs" },
+  { id: "rose", label: "Rose poudré", hex: "#dca8a4", famille: "vifs", roughness: 0.62 },
+  { id: "violet", label: "Violet prune", hex: "#6a4c93", famille: "vifs" },
+  { id: "marine", label: "Bleu nuit", hex: "#2e3e5c", famille: "froids" },
+  { id: "bleu", label: "Bleu lagon", hex: "#5fa8d3", famille: "froids" },
+  { id: "sauge", label: "Vert sauge", hex: "#9aa88c", famille: "froids" },
+  { id: "olive", label: "Vert olive", hex: "#6f7a45", famille: "froids" },
+  { id: "foret", label: "Vert forêt", hex: "#2f4a3a", famille: "froids" }
 ];
+/* Familles du nuancier, dans l'ordre d'affichage du panneau « Tous les coloris » */
+EVARYSTH.famillesColoris = [["neutres", "Neutres"], ["terre", "Tons terre"], ["vifs", "Vifs"], ["froids", "Bleus et verts"]];
 /* Coloris proposés pour un produit : ses coloris conseillés, puis le reste du nuancier (sauf paletteComplete: false) */
 EVARYSTH.colorisDe = p => {
   const propres = (p && p.colors) || [];

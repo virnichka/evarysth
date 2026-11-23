@@ -358,10 +358,24 @@ ${colors.length ? `
           <div class="colors" role="radiogroup" aria-label="Coloris">
             <span class="label">Coloris <span class="colors__name" id="color-name"></span></span>
             <div class="colors__list">
-              ${colors.map((c, i) => `<button type="button" class="swatch${i >= nbConseil ? " swatch--plus" : ""}" role="radio" data-color="${i}" style="--c:${c.hex}" aria-label="${c.label}" title="${c.label}"${i >= nbConseil ? " hidden" : ""}></button>`).join("")}
-              ${colors.length > nbConseil ? `<button type="button" class="swatch-more" id="color-more" aria-expanded="false" aria-label="Voir les ${colors.length - nbConseil} autres coloris">+${colors.length - nbConseil}</button>` : ""}
+              ${colors.map((c, i) => `<button type="button" class="swatch" role="radio" data-color="${i}" style="--c:${c.hex}" aria-label="${c.label}" title="${c.label}"${i >= nbConseil ? " hidden" : ""}></button>`).join("")}
+              ${colors.length > nbConseil ? `<button type="button" class="swatch-more" id="color-more" aria-haspopup="dialog" aria-label="Tous les coloris (${colors.length})">+${colors.length - nbConseil}</button>` : ""}
             </div>
-          </div>` : ""}
+          </div>
+          ${colors.length > nbConseil ? `<div class="teintes" id="color-sheet" hidden>
+            <div class="teintes__fond" data-sheet-close></div>
+            <div class="teintes__panneau" role="dialog" aria-modal="true" aria-labelledby="color-sheet-titre">
+              <header class="teintes__tete"><b id="color-sheet-titre">Coloris</b><span class="teintes__nom" id="color-sheet-nom"></span>
+                <button type="button" class="icon-btn" data-sheet-close aria-label="Fermer">✕</button></header>
+              <div class="teintes__corps">
+                ${[["Conseillés pour cet objet", colors.map((c, i) => [c, i]).filter(([, i]) => i < nbConseil)],
+                   ...EVARYSTH.famillesColoris.map(([f, nom]) => [nom, colors.map((c, i) => [c, i]).filter(([c, i]) => i >= nbConseil && c.famille === f)])]
+                  .filter(([, l]) => l.length).map(([nom, l]) => `<p class="teintes__groupe">${nom}</p>
+                <div class="teintes__grille" role="radiogroup" aria-label="${nom}">${l.map(([c, i]) => `<button type="button" class="teinte" role="radio" data-color="${i}"><span class="teinte__pastille" style="--c:${c.hex}"></span><span class="teinte__nom">${c.label}</span></button>`).join("")}</div>`).join("")}
+              </div>
+              <div class="teintes__pied"><button type="button" class="btn btn--primary" data-sheet-close>Valider ce coloris</button></div>
+            </div>
+          </div>` : ""}` : ""}
 
           <div class="segmented" role="group" aria-label="Type de commande">
             <button type="button" data-mode="standard">Standard <small>${sansCote ? "3 configurations prêtes" : "3 tailles prêtes"}</small></button>
@@ -429,13 +443,33 @@ ${colors.length ? `
 
     const values = () => state.mode === "custom" ? state.custom : p.variants.options[state.variant].values;
 
-    /* « +N » : déplie le nuancier complet sous les coloris conseillés */
-    function montrerColoris(focus) {
-      const plus = $("#color-more"); if (!plus) return;
-      root.querySelectorAll(".swatch--plus").forEach(b => { b.hidden = false; });
-      plus.hidden = true; plus.setAttribute("aria-expanded", "true");
-      if (focus) { const b = root.querySelector(".swatch--plus"); if (b) b.focus(); }
+    /* « +N » : panneau « Tous les coloris » (familles, noms) ; la vue 3D reste visible au-dessus et suit le choix */
+    let sheetRetour = 0;
+    function ouvrirColoris() {
+      const sheet = $("#color-sheet"); if (!sheet) return;
+      sheetRetour = scrollY;
+      const stage = $("#stage");
+      if (stage && stage.getBoundingClientRect().top < 0) scrollTo({ top: scrollY + stage.getBoundingClientRect().top - 72, behavior: "auto" });
+      if (viewer) showView(0);
+      sheet.hidden = false; document.documentElement.classList.add("teintes-ouvert");
+      requestAnimationFrame(() => sheet.classList.add("is-open"));
+      const b = sheet.querySelector(".teinte.is-active") || sheet.querySelector(".teinte"); if (b) b.focus({ preventScroll: true });
     }
+    function fermerColoris() {
+      const sheet = $("#color-sheet"); if (!sheet || sheet.hidden) return;
+      sheet.classList.remove("is-open"); document.documentElement.classList.remove("teintes-ouvert");
+      sheet.hidden = true; scrollTo({ top: sheetRetour, behavior: "auto" });
+      const b = $("#color-more"); if (b) b.focus({ preventScroll: true });
+    }
+    root.addEventListener("keydown", e => {
+      const sheet = $("#color-sheet"); if (!sheet || sheet.hidden) return;
+      if (e.key === "Escape") { e.stopPropagation(); fermerColoris(); return; }
+      if (e.key === "Tab") { // focus gardé dans le panneau
+        const f = [...sheet.querySelectorAll(".teintes__panneau button")], first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    });
 
     function update() {
       root.querySelectorAll(".segmented [data-mode]").forEach(b => { const on = b.dataset.mode === state.mode; b.classList.toggle("is-active", on); b.setAttribute("aria-pressed", on); });
@@ -443,9 +477,10 @@ ${colors.length ? `
       $("#pane-standard").hidden = state.mode !== "standard";
       $("#pane-custom").hidden = state.mode !== "custom";
 
-      root.querySelectorAll("[data-color]").forEach(b => { const on = +b.dataset.color === state.color; b.classList.toggle("is-active", on); b.setAttribute("aria-checked", on); });
+      root.querySelectorAll("[data-color]").forEach(b => { const on = +b.dataset.color === state.color; b.classList.toggle("is-active", on); b.setAttribute("aria-checked", on);
+        if (b.classList.contains("swatch")) b.hidden = +b.dataset.color >= nbConseil && !on; }); // teinte hors conseil choisie : visible à côté des conseillées
       const col = colors[state.color];
-      if (col) { $("#color-name").textContent = col.label; $("#stage-mat").textContent = `${mat.court} · ${col.label.toUpperCase()}`; }
+      if (col) { $("#color-name").textContent = col.label; if ($("#color-sheet-nom")) $("#color-sheet-nom").textContent = col.label; $("#stage-mat").textContent = `${mat.court} · ${col.label.toUpperCase()}`; }
 
       const v = values();
       const unit = EVARYSTH.priceFor(p, state.mode, v);
@@ -539,7 +574,8 @@ ${colors.length ? `
         }
       }
       const o = e.target.closest("[data-variant]"); if (o) { state.variant = +o.dataset.variant; update(); pulse(); }
-      if (e.target.closest("#color-more")) { montrerColoris(true); return; }
+      if (e.target.closest("#color-more")) { ouvrirColoris(); return; }
+      if (e.target.closest("[data-sheet-close]")) { fermerColoris(); return; }
       const c = e.target.closest("[data-color]");
       if (c) { state.color = +c.dataset.color; if (viewer) viewer.setColor(colors[state.color]); showView(0); update(); }
       const q = e.target.closest("[data-q]"); if (q) { state.qty = Math.max(1, Math.min(20, state.qty + +q.dataset.q)); update(); }
