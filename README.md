@@ -282,7 +282,7 @@ Pour changer un texte ou un prix : modifier le bon fichier ci-dessus, puis publi
 
 ## 5. Repères dans le code (IDs HTML)
 
-**Vues** : dans `index.html`, `#home-view` (accueil, avec `#families-root` = carrousel des univers et `#popular-root` = hacks les plus demandés), `#family-view` (favoris), `#toasts` (notifications) ; dans les pages générées, `#catalogue-view` / `#catalogue-root` (catalogue), `#family-view` (univers), `#product-root` (fiche produit).
+**Vues** : dans `index.html`, `#home-view` (accueil : mosaïque de photos, `#popular-root` = rangée « Nos créations », produits photographiés d'abord, `#essai` = bloc « Essayez » avec le modèle 3D du vide-poche chargé à l'approche, `#families-root` = grille des univers), `#family-view` (favoris), `#toasts` (notifications) ; dans les pages générées, `#catalogue-view` / `#catalogue-root` (catalogue), `#family-view` (univers), `#product-root` (fiche produit).
 
 **Fiche produit** (créée par `app.js`) :
 - `#stage` : zone visuelle ; `#viewer3d` : rendu 3D ; `#photos` / `#views` : photos et vignettes ; `#open3d` : curseur d'ouverture (pièces articulées)

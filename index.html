@@ -15,7 +15,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Evarysth">
   <meta property="og:locale" content="fr_FR">
-  <meta property="og:title" content="Evarysth — Hacks d'intérieur sur-mesure">
+  <meta property="og:title" content="Evarysth — Objets malins imprimés en 3D, à vos mesures">
   <meta property="og:description" content="Accessoires malins sur-mesure, imprimés en 3D dans des plastiques techniques. Sans percer, sans jargon.">
   <meta property="og:url" content="https://evarysth.fr/">
   <meta property="og:image" content="https://evarysth.fr/assets/og/accueil.jpg">
@@ -81,76 +81,73 @@
    <div id="home-view">
     <section class="hero">
       <div class="hero__text">
-        <p class="eyebrow-pill"><span></span>Hacks d'intérieur imprimés en 3D</p>
-        <h1>Votre intérieur,<br>ajusté au <em>millimètre.</em></h1>
-        <p class="hero__lead">Des pièces malines pour le balcon, le bureau et vos meubles, en taille standard ou imprimées à vos cotes.</p>
+        <p class="eyebrow-pill"><span></span>Imprimé en 3D, à la commande</p>
+        <h1>Des objets malins,<br><em>à vos mesures.</em></h1>
+        <p class="hero__lead">Supports, rangements et déco imprimés en 3D&nbsp;: prenez une taille standard ou entrez vos cotes, puis choisissez votre couleur.</p>
         <div class="hero__cta">
-          <a class="btn btn--primary btn--lg" href="#univers">Découvrir les hacks <span aria-hidden="true">→</span></a>
-          <a class="btn btn--ghost btn--lg" href="#etapes">Comment mesurer ?</a>
+          <a class="btn btn--primary btn--lg" href="catalogue/">Voir le catalogue <span aria-hidden="true">→</span></a>
+          <a class="btn btn--ghost btn--lg" href="#essai">Essayer le sur-mesure</a>
         </div>
         <ul class="checks">
-          <li>Sans percer</li><li>Fabriqué à la commande</li>
+          <li>Sur-mesure sans supplément</li><li>Fabriqué à la commande</li><li>17 coloris</li>
         </ul>
       </div>
-      <div class="hero__visual">
-        <div class="hero__stage" data-u="balcon">
-          <svg viewBox="0 0 560 448" role="img" aria-label="Support jardinière clipsé sur une rambarde de 47 millimètres" id="hero-svg">
-            <rect x="0" y="281" width="560" height="10" class="hv-ground"/>
-            <g transform="translate(115 45)">
-            <rect x="196" y="176" width="66" height="66" rx="6" class="hv-rail" id="hv-rail"/>
-            <path d="M182 290V160h94v130h144v-44" class="hv-part" id="hv-part"/>
-            <rect x="296" y="182" width="112" height="96" rx="10" class="hv-pot"/>
-            <path d="M330 182c0-42 22-70 38-78M352 182c4-32 26-56 46-60" class="hv-plant"/>
-            <path d="M196 112h66M196 102v20M262 102v20" class="hv-dim" id="hv-dim"/>
-            </g>
-          </svg>
-        </div>
-        <div class="hero__chip hero__chip--dim">
-          <label for="hero-range"><small id="hero-dim-label">Votre rambarde</small><b id="hero-dim-val" aria-live="polite">47 mm</b></label>
-          <input type="range" id="hero-range" min="15" max="100" step="1" value="47" aria-describedby="hero-mode-note">
-          <a class="hero__chip-link" href="produits/tablette-rambarde/">Voir ce support <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="hero__chip hero__chip--mode" role="group" aria-label="Deux façons de commander">
-          <div class="hero__switch">
-            <button type="button" data-hero-mode="standard" aria-pressed="false">Standard</button>
-            <button type="button" data-hero-mode="custom" aria-pressed="true" class="is-on">Sur-mesure</button>
-          </div>
-          <p id="hero-mode-note">Imprimé à vos cotes · sans supplément</p>
-        </div>
+      <div class="hero__mosaique">
+        <a class="tuile tuile--grande" href="produits/support-casque-treillis/" data-u="bureau">
+          <img src="assets/photos/support-casque-treillis/1.webp" alt="Support casque Treillis posé sur un bureau, un casque suspendu" width="481" height="480" fetchpriority="high">
+          <span class="tuile__legende"><b>Support casque Treillis</b><small data-prix-des="support-casque-treillis"></small></span></a>
+        <a class="tuile" href="produits/vide-poche-cles/" data-u="meubles">
+          <img src="assets/photos/vide-poche-cles/1.webp" alt="Vide-poche porte-clés sur un meuble d'entrée" width="1208" height="872" loading="lazy">
+          <span class="tuile__legende"><b>Vide-poche porte-clés</b><small data-prix-des="vide-poche-cles"></small></span></a>
+        <a class="tuile" href="produits/voiture-voronoi/" data-u="deco">
+          <img src="assets/photos/voiture-voronoi/1.webp" alt="La voiture ajourée Voronoï vue de trois quarts avant" width="1018" height="1018" loading="lazy">
+          <span class="tuile__legende"><b>Voiture Voronoï</b><small data-prix-des="voiture-voronoi"></small></span></a>
       </div>
-    </section>
-
-
-    <section class="univers carousel" id="univers" aria-labelledby="t-univers">
-      <div class="section-head">
-        <div><h2 id="t-univers">Quatre univers,<br>plein d'idées malines</h2></div>
-        <div class="carousel__nav">
-          <button class="icon-btn icon-btn--lg" data-prev aria-label="Univers précédent">←</button>
-          <button class="icon-btn icon-btn--lg" data-next aria-label="Univers suivant">→</button>
-        </div>
-      </div>
-      <div class="carousel__track" id="families-root" data-track tabindex="0" role="group" aria-roledescription="carrousel" aria-label="Univers"></div>
-      <div class="dots" id="families-dots"></div>
     </section>
 
     <section class="row-block row-block--home" aria-labelledby="t-pop">
       <header class="row-block__head">
-        <div class="row-block__title"><h2 id="t-pop">Les plus demandés</h2></div>
+        <div class="row-block__title"><h2 id="t-pop">Nos créations</h2></div>
         <div class="row-block__tools">
           <a class="link-arrow" href="catalogue/">Tout le catalogue →</a>
           <button class="icon-btn" data-scroll="-1" aria-label="Précédent">←</button>
           <button class="icon-btn" data-scroll="1" aria-label="Suivant">→</button>
         </div>
       </header>
-      <div class="rail" id="popular-root" tabindex="0" aria-label="Les plus demandés"></div>
+      <div class="rail" id="popular-root" tabindex="0" aria-label="Nos créations"></div>
+    </section>
+
+    <section class="essai" id="essai" aria-labelledby="t-essai" data-u="meubles">
+      <div class="essai__texte">
+        <p class="essai__sur mono">Essayez</p>
+        <h2 id="t-essai">Vos cotes, votre couleur, en direct.</h2>
+        <p>Faites glisser&nbsp;: le vide-poche se redessine à la largeur choisie, tel qu'il sera imprimé. Le prix suit.</p>
+        <label class="essai__cote" for="essai-range"><span>Largeur</span><b class="mono" id="essai-val">75 mm</b></label>
+        <input type="range" id="essai-range" min="60" max="180" step="5" value="75">
+        <div class="essai__couleurs" role="radiogroup" aria-label="Coloris" id="essai-couleurs"></div>
+        <div class="essai__pied">
+          <span class="price"><small>prix</small> <span id="essai-prix"></span></span>
+          <a class="btn btn--primary" href="produits/vide-poche-cles/">Personnaliser <span aria-hidden="true">→</span></a>
+        </div>
+      </div>
+      <div class="essai__scene">
+        <div class="viewer3d" id="essai-3d" role="img" aria-label="Aperçu 3D du vide-poche porte-clés : faites glisser pour tourner la pièce">
+          <img class="essai__affiche" src="assets/photos/vide-poche-cles/2.webp" alt="" loading="lazy">
+        </div>
+      </div>
+    </section>
+
+    <section class="univers" id="univers" aria-labelledby="t-univers">
+      <div class="section-head"><div><h2 id="t-univers">Par univers</h2></div></div>
+      <div class="univers__grille" id="families-root"></div>
     </section>
 
     <section class="steps" id="etapes" aria-labelledby="t-etapes">
-      <div class="section-head"><div><h2 id="t-etapes">Un mètre ruban suffit</h2></div></div>
+      <div class="section-head"><div><h2 id="t-etapes">Comment ça marche</h2></div></div>
       <ol class="steps__list">
-        <li class="step"><span class="step__n">1</span><h3>Choisissez</h3><p>La pièce qui règle votre petit problème.</p></li>
-        <li class="step"><span class="step__n">2</span><h3>Mesurez</h3><p>Chaque fiche montre quelle cote relever. On ajoute la tolérance.</p></li>
-        <li class="step"><span class="step__n">3</span><h3>Posez</h3><p>Elle se clipse ou se glisse à la main, sans outil ni trou.</p></li>
+        <li class="step"><span class="step__n">1</span><div><h3>Choisissez</h3><p>Une taille standard, ou vos cotes au millimètre.</p></div></li>
+        <li class="step"><span class="step__n">2</span><div><h3>Personnalisez</h3><p>La couleur, en voyant la pièce en 3D.</p></div></li>
+        <li class="step"><span class="step__n">3</span><div><h3>Recevez</h3><p>Imprimée à la commande, livrée en point relais.</p></div></li>
       </ol>
     </section>
 
@@ -175,8 +172,8 @@
   <footer class="site-footer">
     <div class="site-footer__brand">
       <div class="logo logo--footer">evarysth</div>
-      <p>Hacks d'intérieur fabriqués à la demande en impression 3D. Sans percer, sans jargon.</p>
-      <p class="site-footer__contact">Une question, une idée de hack ? <a href="mailto:contact@evarysth.fr">contact@evarysth.fr</a></p>
+      <p>Objets malins imprimés en 3D à la commande, en taille standard ou à vos mesures.</p>
+      <p class="site-footer__contact">Une question, une idée d'objet ? <a href="mailto:contact@evarysth.fr">contact@evarysth.fr</a></p>
     </div>
     <nav class="site-footer__col"><b class="mono">Catalogue</b>
       <a href="univers/balcon/">Balcon &amp; Extérieur</a><a href="univers/bureau/">Bureau, Tech &amp; Auto</a><a href="univers/meubles/">Meubles &amp; Rangement</a><a href="univers/deco/">Déco &amp; Objets</a><a href="#favoris">Mes favoris</a></nav>
