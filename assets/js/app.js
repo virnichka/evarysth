@@ -134,70 +134,68 @@
     </article>`;
 
   /* ---------- Accueil ---------- */
-  const nHacks = n => n + (n > 1 ? " hacks" : " hack");
+  const nHacks = n => n + (n > 1 ? " objets" : " objet");
   const inFamily = u => EVARYSTH.products.filter(p => p.universe === u.id);
   const heading = u => `<h2>${u.name}</h2>`;
+  const nPhotos = p => (p.photos || []).length;
+  /* Visuel d'un produit : 1re photo, sinon 1re vignette 3D du catalogue */
+  const visuel = p => nPhotos(p) ? { src: p.photos[0].src, pos: p.photos[0].pos, photo: true } : { src: `assets/vignettes/${p.id}-1.webp` };
 
   function renderHome() {
-    /* Carrousel des univers : une grande carte par famille, à balayer */
-    $("#families-root").innerHTML = EVARYSTH.universes.map((u, i) => {
-      const list = inFamily(u);
-      return `<a class="u-card" data-u="${u.id}" href="univers/${u.id}/" aria-label="${u.name} : ${nHacks(list.length)}" data-slide="${i}">
-        <div class="u-card__top"><span class="u-card__code mono">${u.code}</span><span class="u-card__count">${nHacks(list.length)}</span></div>
-        <div class="u-card__art" aria-hidden="true">${list.slice(0, 3).map(p => `<span>${EVARYSTH.shapeSVG(p.shape)}</span>`).join("")}</div>
-        <div class="u-card__text">
-          <h3>${u.name}</h3>
-          <p>${u.pitch}</p>
-          <ul class="u-card__list">${list.slice(0, 4).map(p => `<li>${p.name}</li>`).join("")}${list.length > 4 ? `<li class="u-card__more u-card__more--lg">et ${list.length - 4} autres…</li>` : ""}${list.length > 2 ? `<li class="u-card__more u-card__more--sm">et ${list.length - 2} autre${list.length > 3 ? "s" : ""}…</li>` : ""}</ul>
-        </div>
-        <span class="u-card__cta">Explorer <span class="arrow" aria-hidden="true">→</span></span>
-      </a>`;
-    }).join("");
-    $("#families-dots").innerHTML = EVARYSTH.universes.map((u, i) =>
-      `<button type="button" class="dots__btn" data-goto="${i}" aria-label="Voir ${u.name}"></button>`).join("");
-    setupCarousel($("#univers"));
+    document.querySelectorAll("[data-prix-des]").forEach(el => {
+      const p = EVARYSTH.getProduct(el.dataset.prixDes); if (p) el.textContent = "dès " + fmt(EVARYSTH.prixDes(p)); });
 
-    $("#popular-root").innerHTML = EVARYSTH.products.filter(p => p.popular).map(card).join("") +
-      `<a class="card card--more" href="catalogue/"><span>Tout le catalogue</span><span class="arrow" aria-hidden="true">→</span><small>${nHacks(EVARYSTH.products.length)}</small></a>`;
+    /* Univers : grille de tuiles, chacune illustrée par un produit de l'univers (photo d'abord) */
+    $("#families-root").innerHTML = EVARYSTH.universes.map(u => {
+      const list = inFamily(u), p = [...list].sort((x, y) => nPhotos(y) - nPhotos(x))[0], v = p && visuel(p);
+      return `<a class="u-tuile" data-u="${u.id}" href="univers/${u.id}/">
+        ${v ? `<img class="${v.photo ? "" : "is-rendu"}" src="${v.src}" alt="" loading="lazy" style="object-position:${v.pos || "50% 50%"}">` : ""}
+        <span class="u-tuile__texte"><b>${u.name}</b><small>${list.length} objet${list.length > 1 ? "s" : ""}</small></span>
+        <span class="arrow" aria-hidden="true">→</span></a>`;
+    }).join("");
+
+    /* Nos créations : produits photographiés d'abord, puis les autres */
+    const ordre = [...EVARYSTH.products].sort((x, y) => (nPhotos(y) > 0) - (nPhotos(x) > 0));
+    $("#popular-root").innerHTML = ordre.slice(0, 10).map(card).join("") +
+      `<a class="card card--more" href="catalogue/"><span>Tout le catalogue</span><span class="arrow" aria-hidden="true">→</span><small>${EVARYSTH.products.length} objets</small></a>`;
+
+    essai();
   }
 
-  /* Carrousel : glisser au doigt (scroll-snap), flèches, points, clavier */
-  function setupCarousel(root) {
-    if (!root) return;
-    const track = root.querySelector("[data-track]");
-    const slides = [...track.children];
-    const dots = [...root.querySelectorAll("[data-goto]")];
-    const prev = root.querySelector("[data-prev]"), next = root.querySelector("[data-next]");
-    const current = () => {
-      const x = track.scrollLeft + parseFloat(getComputedStyle(track).scrollPaddingLeft || 0);
-      let best = 0, d = Infinity;
-      slides.forEach((s, i) => { const dd = Math.abs(s.offsetLeft - x); if (dd < d) { d = dd; best = i; } });
-      return best;
+  /* Bloc « Essayez » : vrai modèle 3D du vide-poche (chargé quand le bloc approche de l'écran), largeur et coloris */
+  function essai() {
+    const p = EVARYSTH.getProduct("vide-poche-cles"), box = $("#essai-3d"), range = $("#essai-range");
+    if (!p || !box || !range) return;
+    const prm = p.custom.params.find(q => q.key === "a");
+    const vals = Object.fromEntries(p.custom.params.map(q => [q.key, q.def]));
+    const colors = EVARYSTH.colorisDe(p), choix = [0, 1, 2, ...["terracotta", "bleu", "sauge"].map(id => colors.findIndex(c => c.id === id))].filter(i => i >= 0);
+    let couleur = 0, v3d = null;
+    Object.assign(range, { min: prm.min, max: prm.max, step: prm.step || 1, value: prm.def });
+    $("#essai-couleurs").innerHTML = choix.map(i => `<button type="button" class="swatch" role="radio" data-essai-color="${i}" style="--c:${colors[i].hex}" aria-label="${colors[i].label}" title="${colors[i].label}"></button>`).join("");
+    const maj = () => {
+      vals.a = +range.value;
+      range.style.setProperty("--p", (vals.a - prm.min) / (prm.max - prm.min) * 100 + "%");
+      $("#essai-val").textContent = vals.a + " mm";
+      range.setAttribute("aria-valuetext", vals.a + " millimètres");
+      $("#essai-prix").textContent = fmt(EVARYSTH.priceFor(p, "custom", vals));
+      document.querySelectorAll("[data-essai-color]").forEach(b => { const on = +b.dataset.essaiColor === couleur; b.classList.toggle("is-active", on); b.setAttribute("aria-checked", on); });
+      if (v3d) { v3d.update({ ...vals }); v3d.setColor(colors[couleur]); }
     };
-    const go = i => {
-      i = Math.max(0, Math.min(slides.length - 1, i));
-      const pad = parseFloat(getComputedStyle(track).scrollPaddingLeft || 0);
-      track.scrollTo({ left: slides[i].offsetLeft - pad, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    range.addEventListener("input", maj);
+    $("#essai-couleurs").addEventListener("click", e => { const b = e.target.closest("[data-essai-color]"); if (b) { couleur = +b.dataset.essaiColor; maj(); } });
+    const monter = () => {
+      if (v3d || !EVARYSTH.viewer3d) return;
+      v3d = EVARYSTH.viewer3d.mount(box, p.model, p.custom.params, () => box.classList.add("is-pret"), {
+        jeu: EVARYSTH.jeu(p),
+        onError: () => { v3d = null; box.classList.add("viewer3d--repli"); } // l'affiche (rendu 3D fixe) reste en place
+      });
+      maj();
     };
-    const sync = () => {
-      const i = current();
-      const max = track.scrollWidth - track.clientWidth - 2;
-      dots.forEach((d, k) => d.setAttribute("aria-current", k === i ? "true" : "false"));
-      slides.forEach((s, k) => s.classList.toggle("is-current", k === i));
-      if (prev) prev.disabled = track.scrollLeft <= 2;
-      if (next) next.disabled = track.scrollLeft >= max;
-    };
-    let raf = 0;
-    track.addEventListener("scroll", () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(sync); }, { passive: true });
-    window.addEventListener("resize", sync);
-    prev && prev.addEventListener("click", () => go(current() - 1));
-    next && next.addEventListener("click", () => go(current() + 1));
-    dots.forEach(d => d.addEventListener("click", () => go(+d.dataset.goto)));
-    track.addEventListener("keydown", e => {
-      if (e.key === "ArrowRight") { e.preventDefault(); go(current() + 1); }
-      if (e.key === "ArrowLeft") { e.preventDefault(); go(current() - 1); }
-    });
-    sync();
+    if (window.IntersectionObserver) {
+      const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { io.disconnect(); monter(); } }, { rootMargin: "300px" });
+      io.observe(box);
+    } else monter();
+    maj();
   }
 
   /* ---------- Page catalogue : une rangée défilante par famille ---------- */
@@ -816,60 +814,6 @@ ${colors.length ? `
     const header = $(".site-header");
     if (header && window.ResizeObserver) new ResizeObserver(() =>
       document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px")).observe(header);
-    /* Accueil : schéma du hero piloté par un curseur (cote de rambarde, en mm) */
-    const range = $("#hero-range");
-    if (range) {
-      const sizes = [[30, "Fine", "20–40 mm"], [50, "Moyenne", "40–60 mm"], [70, "Large", "60–80 mm"]];
-      const notes = { standard: "3 tailles prêtes · prix affiché", custom: "Imprimé à vos cotes · sans supplément" };
-      const rail = $("#hv-rail"), part = $("#hv-part"), dim = $("#hv-dim"), svg = $("#hero-svg");
-      let mode = "custom", shown = 47, target = 47, raf = 0;
-      /* La rambarde s'agrandit vers la gauche et le haut ; le bord côté pot reste fixe */
-      const draw = a => {
-        const w = 30 + a * .6, x = 262 - w, y = 242 - w, L = x - 14, T = y - 16, d = T - 48;
-        rail.setAttribute("x", x); rail.setAttribute("y", y); rail.setAttribute("width", w); rail.setAttribute("height", w);
-        part.setAttribute("d", `M${L} 290V${T}H276V290H420V246`);
-        dim.setAttribute("d", `M${x} ${d}H262M${x} ${d - 10}v20M262 ${d - 10}v20`);
-      };
-      const tick = () => {
-        shown += (target - shown) * .25;
-        if (Math.abs(target - shown) < .2) shown = target;
-        draw(shown);
-        raf = shown === target ? 0 : requestAnimationFrame(tick);
-      };
-      const set = (a, animate = true) => {
-        const size = mode === "standard" ? sizes.reduce((b, s) => Math.abs(s[0] - a) < Math.abs(b[0] - a) ? s : b) : null;
-        if (size) a = size[0];
-        target = a; range.value = a;
-        range.style.setProperty("--p", (a - range.min) / (range.max - range.min) * 100 + "%");
-        $("#hero-dim-label").textContent = size ? "Taille " + size[1] : "Votre rambarde";
-        $("#hero-dim-val").textContent = size ? size[2] : a + " mm";
-        range.setAttribute("aria-valuetext", size ? `Taille ${size[1]}, ${size[2]}` : a + " millimètres");
-        svg.setAttribute("aria-label", `Support jardinière clipsé sur une rambarde de ${size ? size[2] : a + " millimètres"}`);
-        if (!animate) { shown = a; draw(a); } else if (!raf) raf = requestAnimationFrame(tick);
-      };
-      range.addEventListener("input", () => set(+range.value));
-      document.addEventListener("click", e => {
-        const b = e.target.closest("[data-hero-mode]");
-        if (!b) return;
-        mode = b.dataset.heroMode;
-        document.querySelectorAll("[data-hero-mode]").forEach(x => { const on = x === b; x.classList.toggle("is-on", on); x.setAttribute("aria-pressed", on); });
-        $("#hero-mode-note").textContent = notes[mode];
-        set(+range.value);
-      });
-      set(47, false);
-      /* Invitation : un aller-retour unique quand le hero est visible, tant qu'on n'y a pas touché */
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches && window.IntersectionObserver) {
-        let touched = false;
-        range.addEventListener("pointerdown", () => touched = true, { once: true });
-        const io = new IntersectionObserver(([en]) => {
-          if (!en.isIntersecting) return;
-          io.disconnect();
-          setTimeout(() => { if (!touched) set(72); }, 900);
-          setTimeout(() => { if (!touched) set(47); }, 1900);
-        }, { threshold: .6 });
-        io.observe(svg);
-      }
-    }
     /* Page fiche produit : <body data-product-id="…"> */
     const pid = document.body.dataset.productId;
     if (pid) {
