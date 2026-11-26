@@ -35,6 +35,7 @@ export function routesHorsContrat() {
 }
 
 function memeOrigine(request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") return false;
   const origine = request.headers.get("origin");
   if (!origine) return true;
   try { return new URL(origine).host === new URL(request.url).host; } catch { return false; }
@@ -43,15 +44,21 @@ function memeOrigine(request) {
 export async function traiter(request, env, ctx) {
   const url = new URL(request.url);
   if (!url.pathname.startsWith("/api/")) return erreur("introuvable", "Adresse inconnue");
-  if (request.method !== "GET" && !memeOrigine(request)) return erreur("interdit", "Origine refusée");
+  const methode = request.method === "HEAD" ? "GET" : request.method;
+  if (methode !== "GET" && !memeOrigine(request)) return erreur("interdit", "Origine refusée");
 
   let trouvee = null, params = {}, autreMethode = false;
   for (const r of TABLE) {
     const m = r.re.exec(url.pathname);
     if (!m) continue;
-    if (r.m !== request.method) { autreMethode = true; continue; }
+    if (r.m !== methode) { autreMethode = true; continue; }
     trouvee = r;
-    r.noms.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1])));
+    try {
+      r.noms.forEach((n, i) => (params[n] = decodeURIComponent(m[i + 1])));
+    } catch {
+      return erreur("requete_invalide", "Adresse mal encodée");
+    }
+    if (Object.values(params).some((v) => v.includes("/"))) return erreur("requete_invalide", "Adresse mal encodée");
     break;
   }
   if (!trouvee) return autreMethode ? erreur("methode", "Méthode non permise") : erreur("introuvable", "Adresse inconnue");

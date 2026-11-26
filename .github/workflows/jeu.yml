@@ -81,10 +81,11 @@ jobs:
           api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJET_PAGES"
           auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
           if ! curl -sf -H "$auth" "$api/domains" | jq -e --arg d "$DOMAINE" '.result[] | select(.name == $d)' > /dev/null; then
-            curl -sf -X POST -H "$auth" -H "content-type: application/json" --data "{\"name\":\"$DOMAINE\"}" "$api/domains" | jq '{success, statut: .result.status}'
+            curl -sS -X POST -H "$auth" -H "content-type: application/json" --data "{\"name\":\"$DOMAINE\"}" "$api/domains" > /tmp/domaine.json || true
+            jq -e '.success' /tmp/domaine.json > /dev/null || { echo "::error::rattachement du domaine refusé"; jq '.errors' /tmp/domaine.json; exit 1; }
           fi
           curl -sf -H "$auth" "$api/domains" | jq -r '.result[] | "domaine \(.name) : \(.status) (validation \(.validation_data.status // "-"))"'
-          sous=$(curl -sf -H "$auth" "$api" | jq -r '.result.subdomain')
+          sous=$(curl -sf -H "$auth" "$api" | jq -er '.result.subdomain')
           echo "CNAME attendu : $DOMAINE → $sous" | tee -a "$GITHUB_STEP_SUMMARY"
           echo "SOUS_DOMAINE=$sous" >> "$GITHUB_ENV"
 
@@ -97,4 +98,5 @@ jobs:
             [ "$i" = 6 ] && { echo "::error::https://$SOUS_DOMAINE/api/sante ne répond pas"; cat /tmp/sante.json; exit 1; }
             sleep 10
           done
-          curl -s -o /dev/null -w "https://$DOMAINE : HTTP %{http_code}\n" "https://$DOMAINE/" | tee -a "$GITHUB_STEP_SUMMARY" || echo "https://$DOMAINE pas encore joignable (CNAME OVH ?)" | tee -a "$GITHUB_STEP_SUMMARY"
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$DOMAINE/api/sante" || true)
+          if [ "$code" = "200" ]; then echo "https://$DOMAINE : en ligne"; else echo "https://$DOMAINE pas encore joignable (HTTP $code ; CNAME chez OVH ?)"; fi | tee -a "$GITHUB_STEP_SUMMARY"

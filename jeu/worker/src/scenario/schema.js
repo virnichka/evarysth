@@ -54,11 +54,11 @@ export function valider(schema, valeur) {
     }
     if (typeDe(x) === "object") {
       const cles = Object.keys(x);
-      for (const r of s.required || []) if (!(r in x)) err(chemin, `champ requis manquant : ${r}`);
+      for (const r of s.required || []) if (!Object.hasOwn(x, r)) err(chemin, `champ requis manquant : ${r}`);
       if (s.minProperties != null && cles.length < s.minProperties) err(chemin, `au moins ${s.minProperties} clé(s)`);
       for (const c of cles) {
         if (s.propertyNames) v(s.propertyNames, c, `${chemin}/${c} (clé)`);
-        if (s.properties && c in s.properties) v(s.properties[c], x[c], `${chemin}/${c}`);
+        if (s.properties && Object.hasOwn(s.properties, c)) v(s.properties[c], x[c], `${chemin}/${c}`);
         else if (s.additionalProperties === false) err(chemin, `champ inconnu : ${c}`);
         else if (typeof s.additionalProperties === "object") v(s.additionalProperties, x[c], `${chemin}/${c}`);
       }

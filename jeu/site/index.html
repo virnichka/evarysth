@@ -40,13 +40,6 @@
   <p>Le manoir ouvre bientôt ses portes. Une enquête entre amis, à jouer sur téléphone, à votre rythme.</p>
   <span class="etat" id="etat" data-etat="attente" role="status"><i></i><span>Serveur : vérification…</span></span>
 </main>
-<script type="module">
-  const el = document.getElementById("etat");
-  const dire = (etat, texte) => { el.dataset.etat = etat; el.lastElementChild.textContent = texte; };
-  fetch("/api/sante", { cache: "no-store" })
-    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-    .then((s) => dire(s.ok && s.base === "ok" ? "ok" : "ko", s.ok && s.base === "ok" ? "Serveur : en ligne" : "Serveur : base indisponible"))
-    .catch(() => dire("ko", "Serveur : injoignable"));
-</script>
+<script type="module" src="accueil.js"></script>
 </body>
 </html>

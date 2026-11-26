@@ -25,8 +25,10 @@ export function erreur(code, message = code, details) {
 /** Corps JSON (objet) d'une requête, limité à LIMITES.corpsMaxOctets. */
 export async function lireCorps(request) {
   if (request.method === "GET" || request.method === "HEAD") return {};
+  const annonce = Number(request.headers.get("content-length") || 0);
+  if (annonce > LIMITES.corpsMaxOctets) throw new ErreurApi("trop_volumineux", "Requête trop volumineuse");
   const texte = await request.text();
-  if (texte.length > LIMITES.corpsMaxOctets) throw new ErreurApi("trop_volumineux", "Requête trop volumineuse");
+  if (new TextEncoder().encode(texte).length > LIMITES.corpsMaxOctets) throw new ErreurApi("trop_volumineux", "Requête trop volumineuse");
   if (!texte) return {};
   let corps;
   try { corps = JSON.parse(texte); } catch { throw new ErreurApi("requete_invalide", "JSON invalide"); }

@@ -27,6 +27,10 @@ test("le schéma refuse un scénario incomplet ou mal typé", () => {
   assert.ok(r.erreurs.some((e) => e.includes("verite")));
   assert.ok(r.erreurs.some((e) => e.includes("/fiche/modes/0")));
   assert.ok(r.erreurs.some((e) => e.includes("/lieux/0/id")));
+  const proto = lireJson("scenarios/exemple.json");
+  proto.constructor = {};
+  proto.fiche.toString = 5;
+  assert.equal(valider(schema, proto).ok, false, "clés héritées du prototype acceptées");
 });
 
 test("le décor public du manoir suit le schéma et ne contient aucune solution", () => {
@@ -77,6 +81,11 @@ test("API : santé, adresse inconnue, méthode, route pas encore livrée, origin
   assert.ok((await pasPret.json()).erreur.code);
   const autre = await traiter(req("POST", "/api/auth/code", { headers: { origin: "https://exemple.com" }, body: "{}" }), {}, {});
   assert.equal(autre.status, 403);
+  assert.equal((await traiter(req("GET", "/api/parties/%E0"), {}, {})).status, 400);
+  assert.equal((await traiter(req("GET", "/api/parties/a%2Fb"), {}, {})).status, 400);
+  assert.equal((await traiter(req("HEAD", "/api/sante"), {}, {})).status, 200);
+  const gros = await traiter(req("POST", "/api/auth/code", { body: JSON.stringify({ x: "é".repeat(20000) }) }), {}, {});
+  assert.ok([413, 501].includes(gros.status));
 });
 
 test("la boutique ne publie pas le dossier du jeu", () => {
