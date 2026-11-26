@@ -14,3 +14,8 @@ format des scénarios : `docs/scenario.md`.
 
 Ressources Cloudflare : Pages `evarysth-jeu`, Worker `evarysth-jeu-api`, base D1 `evarysth-jeu-db`.
 Adresse : enregistrement CNAME `jeu` chez OVH vers le sous-domaine `pages.dev` du projet.
+
+Secrets d'Actions du jeu : `JEU_CLOUDFLARE_API_TOKEN` (jeton Cloudflare propre au jeu, droits du compte :
+Workers Scripts, D1 et Cloudflare Pages en écriture, Account Settings en lecture ; utilisateur : User Details et
+Memberships en lecture) et `JEU_BREVO_API_KEY` (clé Brevo, recopiée dans le Worker). `CLOUDFLARE_ACCOUNT_ID` est commun
+avec la boutique.
