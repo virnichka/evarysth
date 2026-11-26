@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Evarysth — Enquêtes</title>
+<meta name="description" content="Jeu d'enquête entre amis, sur téléphone.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1d1a2b">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='13' cy='13' r='8' fill='none' stroke='%23e0a458' stroke-width='3'/%3E%3Cpath d='M19 19l8 8' stroke='%23e0a458' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --fond: #f4ecdf; --encre: #2a2335; --doux: #6b5f73; --accent: #b0602a; --carte: #fffaf2; --ok: #2c7a5b; --ko: #8c2a3b; color-scheme: light; }
+  @media (prefers-color-scheme: dark) { :root { --fond: #17141f; --encre: #efe6d8; --doux: #a99db0; --accent: #e0a458; --carte: #221d2e; --ok: #5fbf95; --ko: #e07a8c; color-scheme: dark; } }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: var(--fond); color: var(--encre); font: 17px/1.5 ui-serif, Georgia, "Times New Roman", serif;
+         display: grid; place-items: center; min-height: 100dvh; padding: 24px 16px; }
+  main { max-width: 26rem; width: 100%; text-align: center; }
+  svg { width: 9rem; height: auto; display: block; margin: 0 auto 1.25rem; }
+  h1 { font-size: 1.75rem; line-height: 1.2; margin: 0 0 .5rem; letter-spacing: .01em; }
+  p { margin: 0 0 1rem; color: var(--doux); }
+  .etat { display: inline-flex; gap: .5rem; align-items: center; background: var(--carte); border-radius: 999px; padding: .35rem .9rem;
+          font: 14px/1.4 system-ui, sans-serif; color: var(--doux); }
+  .etat i { width: .6rem; height: .6rem; border-radius: 50%; background: var(--doux); }
+  .etat[data-etat="ok"] i { background: var(--ok); } .etat[data-etat="ko"] i { background: var(--ko); }
+  @media (prefers-reduced-motion: no-preference) { .flamme { animation: vacille 2.4s ease-in-out infinite; transform-origin: 50% 100%; } }
+  @keyframes vacille { 50% { transform: scale(.92, 1.06); } }
+</style>
+</head>
+<body>
+<main>
+  <svg viewBox="0 0 120 120" role="img" aria-label="Une bougie allumée devant une loupe">
+    <circle cx="60" cy="60" r="56" fill="var(--carte)"/>
+    <rect x="50" y="58" width="20" height="38" rx="3" fill="var(--encre)" opacity=".85"/>
+    <path class="flamme" d="M60 30c7 9 9 15 9 19a9 9 0 0 1-18 0c0-4 2-10 9-19z" fill="var(--accent)"/>
+    <circle cx="82" cy="78" r="13" fill="none" stroke="var(--accent)" stroke-width="5"/>
+    <path d="M91 87l11 11" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/>
+  </svg>
+  <h1>Evarysth — Enquêtes</h1>
+  <p>Le manoir ouvre bientôt ses portes. Une enquête entre amis, à jouer sur téléphone, à votre rythme.</p>
+  <span class="etat" id="etat" data-etat="attente" role="status"><i></i><span>Serveur : vérification…</span></span>
+</main>
+<script type="module">
+  const el = document.getElementById("etat");
+  const dire = (etat, texte) => { el.dataset.etat = etat; el.lastElementChild.textContent = texte; };
+  fetch("/api/sante", { cache: "no-store" })
+    .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+    .then((s) => dire(s.ok && s.base === "ok" ? "ok" : "ko", s.ok && s.base === "ok" ? "Serveur : en ligne" : "Serveur : base indisponible"))
+    .catch(() => dire("ko", "Serveur : injoignable"));
+</script>
+</body>
+</html>

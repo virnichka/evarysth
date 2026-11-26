@@ -25,6 +25,7 @@ tests `cd worker && node --test`), front dans `cart.js` derrière `?checkout=tes
 Fiche produit (`renderProduct`, `app.js`) : une information = un seul endroit. Même gabarit pour tous les produits (pas de cas par type d'objet ; pas de bloc « Comment mesurer ? », le guide
 reste dans `ui.js` si on le rebranche). Statut « boutique en préparation » : constante `BOUTIQUE_OUVERTE` en tête de `app.js`.
 Chaîne de fabrication (commande payée → fichiers d'impression dans R2, tranchage, barème) : `docs/fabrication.md`.
+**Jeu d'enquête** (jeu.evarysth.fr) : tout dans `jeu/`, consignes `jeu/CLAUDE.md` ; la boutique n'en dépend pas.
 **Docs** : décrire l'état actuel au présent ; pas de journal de chantier, de phases ni de plans dans le dépôt (git garde l'historique).
 
 ## Économie de tokens (toujours)

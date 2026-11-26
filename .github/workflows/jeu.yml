@@ -1,0 +1,100 @@
+name: Jeu (tests et déploiement)
+
+# Jeu d'enquête (jeu/, publié sur jeu.evarysth.fr, sans lien avec la boutique) : tests sur chaque PR ;
+# sur main, si jeu/ change : migrations D1, Worker evarysth-jeu-api, projet Pages evarysth-jeu et son domaine.
+# Secrets d'Actions : CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (communs avec la boutique) ;
+# facultatif : JEU_BREVO_API_KEY (recopiée dans le secret BREVO_API_KEY du Worker du jeu).
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths: ["jeu/**", ".github/workflows/jeu.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  WRANGLER: "4.153.0"
+  PROJET_PAGES: evarysth-jeu
+  DOMAINE: jeu.evarysth.fr
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Tests du jeu
+        working-directory: jeu
+        run: node --test
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: jeu-deploy
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Wrangler
+        run: npm install -g "wrangler@$WRANGLER"
+
+      - name: Migrations de la base D1
+        working-directory: jeu/worker
+        run: wrangler d1 migrations apply evarysth-jeu-db --remote
+
+      - name: Worker du jeu
+        working-directory: jeu/worker
+        run: wrangler deploy --var "VERSION:${GITHUB_SHA::7}"
+
+      - name: Clé Brevo du Worker (si le secret d'Actions existe)
+        working-directory: jeu/worker
+        env:
+          CLE: ${{ secrets.JEU_BREVO_API_KEY }}
+        run: |
+          if [ -n "$CLE" ]; then printf '%s' "$CLE" | wrangler secret put BREVO_API_KEY; else echo "JEU_BREVO_API_KEY absent : e-mails désactivés"; fi
+
+      - name: Projet Pages (créé s'il n'existe pas)
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects"
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$api/$PROJET_PAGES")
+          if [ "$code" = "404" ]; then wrangler pages project create "$PROJET_PAGES" --production-branch main; else echo "projet : HTTP $code"; fi
+
+      - name: Pages du jeu
+        working-directory: jeu
+        run: wrangler pages deploy --project-name "$PROJET_PAGES" --branch main --commit-hash "$GITHUB_SHA" --commit-dirty=true
+
+      - name: Domaine jeu.evarysth.fr (rattaché au projet s'il ne l'est pas)
+        run: |
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/$PROJET_PAGES"
+          auth="Authorization: Bearer $CLOUDFLARE_API_TOKEN"
+          if ! curl -sf -H "$auth" "$api/domains" | jq -e --arg d "$DOMAINE" '.result[] | select(.name == $d)' > /dev/null; then
+            curl -sf -X POST -H "$auth" -H "content-type: application/json" --data "{\"name\":\"$DOMAINE\"}" "$api/domains" | jq '{success, statut: .result.status}'
+          fi
+          curl -sf -H "$auth" "$api/domains" | jq -r '.result[] | "domaine \(.name) : \(.status) (validation \(.validation_data.status // "-"))"'
+          sous=$(curl -sf -H "$auth" "$api" | jq -r '.result.subdomain')
+          echo "CNAME attendu : $DOMAINE → $sous" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "SOUS_DOMAINE=$sous" >> "$GITHUB_ENV"
+
+      - name: Vérification en ligne
+        run: |
+          for i in 1 2 3 4 5 6; do
+            if curl -sf "https://$SOUS_DOMAINE/api/sante" | tee /tmp/sante.json | jq -e '.ok and .base == "ok"' > /dev/null; then
+              echo "API : $(cat /tmp/sante.json)" | tee -a "$GITHUB_STEP_SUMMARY"; break
+            fi
+            [ "$i" = 6 ] && { echo "::error::https://$SOUS_DOMAINE/api/sante ne répond pas"; cat /tmp/sante.json; exit 1; }
+            sleep 10
+          done
+          curl -s -o /dev/null -w "https://$DOMAINE : HTTP %{http_code}\n" "https://$DOMAINE/" | tee -a "$GITHUB_STEP_SUMMARY" || echo "https://$DOMAINE pas encore joignable (CNAME OVH ?)" | tee -a "$GITHUB_STEP_SUMMARY"

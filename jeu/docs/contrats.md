@@ -1,0 +1,167 @@
+# Contrats du jeu
+
+Interfaces entre le front (`site/`), le Worker (`worker/`), le Durable Object `Partie` et les modules internes.
+Les constantes (routes, limites, réglages, codes d'erreur) sont dans `site/commun/contrat.js`, seule source de vérité :
+ce document en décrit l'usage. Un changement de contrat se fait dans une PR à part, relue par le chef de projet.
+
+## Architecture
+
+```
+navigateur ──► jeu.evarysth.fr (Cloudflare Pages)
+                 ├─ site/…                 pages statiques (thème, écrans)
+                 └─ functions/api/[[chemin]].js ──(liaison de service API)──► Worker evarysth-jeu-api
+                                                                               ├─ D1 evarysth-jeu-db (comptes, parties, scénarios)
+                                                                               ├─ Durable Object Partie (1 par partie : état de jeu)
+                                                                               ├─ Workers AI (binding AI)
+                                                                               └─ tâche planifiée */10 min → rondeDesTours
+```
+
+Le Worker n'a pas d'adresse publique (`workers_dev = false`) : tout passe par `jeu.evarysth.fr/api/`, même domaine
+que les pages, donc un cookie de session `HttpOnly; Secure; SameSite=Lax` suffit (iPhone compris).
+Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX` arrive au front, qui route lui-même.
+
+## API HTTP
+
+- JSON uniquement, préfixe `/api/`, réponses `cache-control: no-store`.
+- Erreur : statut HTTP de `ERREURS[code]` et corps `{ "erreur": { "code": "plus_d_actions", "message": "…", "details"?: … } }`.
+  Le `message` est en français, affichable tel quel.
+- Requête non GET avec un en-tête `Origin` d'un autre domaine : 403 (protection CSRF, en plus de `SameSite`).
+- Corps limité à `LIMITES.corpsMaxOctets`.
+- Accès par route (`acces`) : `aucun`, `compte` (session valide), `hote` (rôle hôte ou admin), `admin`. Sans session : 401
+  `non_connecte`. Les routes de partie vérifient en plus la participation (403 `interdit` sinon).
+- Une route du contrat sans gestionnaire répond 501 `non_implemente` : le front peut s'appuyer sur la liste dès maintenant.
+- Chaque module du Worker déclare `export const routes = { "GET /api/…": gestionnaire }` ;
+  gestionnaire : `async ({ request, env, ctx, url, params, compte, corps }) => objet | Response`
+  (objet → 200 JSON ; `undefined` → 204 ; `throw new ErreurApi(code, message)` → erreur).
+
+### Comptes (lot A)
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `POST /api/auth/code` | `{ email }` | 204 (même réponse que l'adresse existe ou non) ; 429 au-delà de 3 envois/h |
+| `POST /api/auth/verifier` | `{ email, code }` | `{ compte }` + cookie de session (90 j) ; 400 `code_invalide` / `code_expire` |
+| `POST /api/auth/deconnexion` | — | 204, cookie effacé |
+| `GET /api/moi` | — | `{ compte }` |
+| `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
+| `DELETE /api/moi` | — | 204 ; compte, sessions et participations supprimés |
+
+`compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie.
+
+### Parties (lot A)
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement) |
+| `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
+| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` | `{ partie: resumePartie }` |
+| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) |
+| `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote } ] }` |
+| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` |
+| `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
+| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` |
+
+`resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
+`id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>`.
+
+### Administration (lots A et C)
+
+`GET|POST /api/admin/hotes` (`{ email }`), `DELETE /api/admin/hotes/:compte`, `POST /api/admin/parties/:id/arreter`,
+`PUT /api/admin/scenarios/:scenario` (scénario complet, validé par le schéma puis le vérificateur, stocké dans D1),
+`GET /api/admin/ia` (`{ jour, appels, coutEstime, plafonds, parFournisseur }`).
+
+### Jeu (lot B, relayé au Durable Object)
+
+| Route | Corps | Réponse |
+|---|---|---|
+| `GET /api/parties/:id/etat` | — | `vueJoueur` |
+| `POST /api/parties/:id/actions` | `{ type: "deplacer", lieu }` · `{ type: "fouiller", element }` · `{ type: "interroger", personnage }` · `{ type: "special", cible? }` | `{ resultat, vue: vueJoueur }` |
+| `POST /api/parties/:id/questions` | `{ personnage, texte?, indice? }` (question libre et/ou indice montré) | `{ reponse: { texte, cede? }, questionsRestantes, vue }` |
+| `POST /api/parties/:id/indices/:indice/donner` | `{ a: compteId }` | `{ vue }` (on le perd) |
+| `POST /api/parties/:id/indices/:indice/montrer` | `{ a: compteId }` | `{ vue }` (on le garde) |
+| `GET /api/parties/:id/messages` | `?avec=compteId` | `{ conversations, messages }` |
+| `POST /api/parties/:id/messages` | `{ a: compteId, texte }` | `{ message }` |
+| `POST /api/parties/:id/vote` | `{ coupable: personnageId, justification }` | `{ vote }` (modifiable jusqu'à l'heure limite) |
+| `GET /api/parties/:id/revelation` | — | `revelation` (403 tant qu'elle n'est pas ouverte) |
+
+Interroger coûte 1 action et ouvre un interrogatoire de `questionsParInterrogatoire` questions avec ce personnage,
+valable jusqu'à la fin du tour ou jusqu'à un déplacement. Un déplacement mène en 1 action à n'importe quelle pièce
+atteignable par les liaisons sans traverser une pièce verrouillée.
+
+`vueJoueur` (tout ce que ce joueur a le droit de voir, rien de plus) :
+
+```json
+{
+  "partie": { "id": "K7RX", "titre": "Le Manoir Grévin", "etat": "en_cours", "phase": "jeu", "tour": 2, "nbTours": 3,
+              "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null },
+  "moi": { "compteId": "c_…", "pseudo": "Julie", "lieu": "hall", "actionsRestantes": 2,
+           "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
+                           "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
+           "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
+  "plan": { "l": 12, "h": 11, "theme": "illustre",
+            "lieux": [ { "id": "hall", "nom": "Hall", "plan": { "x": 4, "y": 4, "l": 4, "h": 4 }, "liaisons": ["salon"],
+                         "explore": true, "verrouille": false,
+                         "elements": [ { "id": "hall-console", "nom": "Console", "type": "console", "zone": { "x": 40, "y": 15, "l": 30, "h": 18 }, "fouille": false } ] } ] },
+  "presents": [ { "id": "albert", "nom": "Albert", "lieu": "hall", "joueur": null },
+                { "id": "edmond", "nom": "Edmond Varenne", "lieu": "salon", "joueur": { "compteId": "c_…", "pseudo": "Marc" } } ],
+  "indices": [ { "id": "lettre-brulee", "nom": "Lettre à moitié brûlée", "texte": "…", "origine": "fouille", "tour": 1, "de": null } ],
+  "messagesNonLus": 1,
+  "journal": { "dernierTour": 1, "nonLu": true },
+  "vote": { "ouvert": false, "limite": null, "monVote": null, "votants": 0, "inscrits": 2 }
+}
+```
+
+Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'IA n'est visible que dans la pièce du joueur
+(ou à sa dernière position vue) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
+falsifié a la même forme qu'un vrai.
+
+`revelation` = `{ coupable, votes: [ { compteId, pseudo, coupable, justification, juste, note } ], commentaire,
+chronologie: [ { heure, lieu, personnage, fait } ], recaps: [ { compteId, actions, indices, echanges: [compteId] } ],
+titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail } ] }`.
+
+### Alertes et journal (lot F)
+
+`GET /api/parties/:id/journal` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (récits de ce joueur) ;
+`PATCH /api/parties/:id/alertes` `{ email?, notif? }` ; `GET /api/desinscription?jeton=…` (lien signé de chaque e-mail).
+
+## Durable Object `Partie`
+
+Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par le Worker, seule à écrire l'état de jeu
+(stockage SQLite du Durable Object). Méthodes :
+
+- `initialiser({ partie, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })` → `{ prochainTourLe }` ;
+- `vue(compteId)` → `vueJoueur` ;
+- `agir(compteId, demande)` → `{ resultat, vue }`, où `demande` reprend le corps des routes de jeu avec `{ route, … }` ;
+- `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
+  `parties.prochain_tour_le` est échu, il applique le tour, fait écrire les récits (module ia) et rend la main au lot F
+  pour les alertes ;
+- `exporter()` → état complet (tests, administration).
+
+La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous Node sans Cloudflare :
+`partie.js` ne fait que charger l'état, appeler le moteur, enregistrer. Le hasard passe par un générateur à graine
+(stockée dans l'état) pour rejouer une partie à l'identique.
+
+## Module ia (lot C)
+
+`creerIA(env, { fournisseur? })` (`worker/src/ia/index.js`) renvoie :
+
+- `repondre(personnage, contexte, question)` → `{ texte, cede?, source }` ; `contexte` ne contient que ce que le
+  personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ;
+- `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
+- `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
+
+Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.
+Contrôle de sortie (secrets interdits du scénario), plafonds (table D1 `ia_usage`) et réponses de secours du scénario
+sont dans ce module : au-delà d'un plafond ou en cas d'échec, la réponse de secours est renvoyée (`source: "secours"`),
+le jeu reste jouable. `iaSimulee()` sert aux tests.
+
+## E-mails (lots A et F)
+
+Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAIL_FROM`. Un seul module
+`worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })`. E-mails : code de connexion, lancement de partie,
+récit du tour (au plus un par jour et par partie, lien de désinscription signé).
+
+## Thème (lot D)
+
+Le moteur et les scénarios ne connaissent que des identifiants (`lieu`, `element.type`, `personnage`) et des rectangles
+(`plan`, `zone`). Le thème (`site/themes/<id>/`) dessine plan, pièces, éléments par type, portraits, couleurs et sons.
+Un nouveau thème (pixel art) se branche par `habillage.theme` sans toucher au moteur ni aux scénarios.
