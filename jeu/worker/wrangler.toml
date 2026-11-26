@@ -1,0 +1,37 @@
+# Worker du jeu (API, Durable Object « Partie », tâche planifiée) — déployé par .github/workflows/jeu.yml.
+# Pas d'adresse publique : seules les Pages Functions de jeu.evarysth.fr l'appellent (liaison de service).
+# Secrets (jamais ici) : BREVO_API_KEY (lot A/F), clés d'IA éventuelles (lot C) — coffres Cloudflare / GitHub.
+name = "evarysth-jeu-api"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+workers_dev = false
+preview_urls = false
+
+[vars]
+IA_FOURNISSEUR = "workers-ai"
+EMAIL_FROM = "jeu@evarysth.fr"
+EMAIL_NOM = "Evarysth — Enquêtes"
+SITE_URL = "https://jeu.evarysth.fr"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "evarysth-jeu-db"
+database_id = "1ee45562-489d-4d61-b0fc-a3eb6edc19f9"
+migrations_dir = "migrations"
+
+[[durable_objects.bindings]]
+name = "PARTIE"
+class_name = "Partie"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Partie"]
+
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[observability]
+enabled = true

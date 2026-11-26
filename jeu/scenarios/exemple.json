@@ -1,0 +1,59 @@
+{
+  "format": 1,
+  "id": "exemple",
+  "fiche": {
+    "titre": "Le gâteau disparu",
+    "univers": "Une cuisine de maison de campagne, un dimanche",
+    "accroche": "Scénario de test, sans intérêt de jeu : le gâteau du goûter a disparu.",
+    "victime": "Le gâteau",
+    "modes": ["suspects"],
+    "joueurs": { "min": 2, "max": 3 },
+    "durees": ["soiree", "3j"],
+    "tons": ["serieux", "humour", "parodie"],
+    "difficultes": ["facile", "normale", "difficile"]
+  },
+  "habillage": { "theme": "illustre", "plan": { "l": 8, "h": 4 } },
+  "regles": { "actionsParTour": 3, "questionsParInterrogatoire": 3 },
+  "lieux": [
+    { "id": "entree", "nom": "Entrée", "depart": true, "liaisons": ["cuisine", "jardin"], "plan": { "x": 0, "y": 0, "l": 3, "h": 4 },
+      "elements": [{ "id": "entree-paillasson", "nom": "Paillasson", "type": "tapis", "zone": { "x": 30, "y": 70, "l": 40, "h": 20 }, "vide": "Un paillasson usé." }] },
+    { "id": "cuisine", "nom": "Cuisine", "liaisons": ["entree"], "plan": { "x": 3, "y": 0, "l": 3, "h": 4 },
+      "elements": [
+        { "id": "cuisine-table", "nom": "Table", "type": "table", "zone": { "x": 20, "y": 40, "l": 60, "h": 30 } },
+        { "id": "cuisine-poubelle", "nom": "Poubelle", "type": "corbeille", "zone": { "x": 80, "y": 60, "l": 15, "h": 30 } }
+      ] },
+    { "id": "jardin", "nom": "Jardin", "liaisons": ["entree"], "plan": { "x": 6, "y": 0, "l": 2, "h": 4 },
+      "elements": [{ "id": "jardin-banc", "nom": "Banc", "type": "banc", "zone": { "x": 10, "y": 50, "l": 50, "h": 25 } }] }
+  ],
+  "personnages": [
+    { "id": "lea", "nom": "Léa", "presentation": "La cousine, gourmande.", "jouable": true, "caractere": "Rieuse, parle vite.",
+      "sait": ["Elle a vu le gâteau sur la table à 15 h."], "cache": [{ "id": "miettes", "texte": "Elle a mangé le gâteau.", "mensonge": "Elle était au jardin tout l'après-midi.", "cedeSi": { "indice": "miettes-banc" }, "aveu": "Bon, d'accord, c'était moi." }],
+      "objectifSecret": "Ne pas être démasquée.", "emploiDuTemps": { "1": "jardin", "3": "cuisine" },
+      "secours": { "defaut": ["Je n'ai rien vu, moi."], "esquive": ["Pourquoi tu me demandes ça ?"], "indices": { "miettes-banc": "Ces miettes ? Bon, d'accord, c'était moi." } } },
+    { "id": "tom", "nom": "Tom", "presentation": "Le frère, distrait.", "jouable": true, "caractere": "Lent, poli.",
+      "sait": ["Il a entendu quelqu'un sortir au jardin vers 15 h 30."], "objectifSecret": "Retrouver le gâteau.", "emploiDuTemps": { "1": "entree" },
+      "secours": { "defaut": ["J'étais dans l'entrée, je lisais."] } },
+    { "id": "mamie", "nom": "Mamie", "presentation": "Elle a fait le gâteau.", "jouable": false, "caractere": "Douce, un peu sourde.",
+      "sait": ["Le gâteau était entier à 15 h."], "emploiDuTemps": { "1": "cuisine" },
+      "secours": { "defaut": ["Mon pauvre gâteau…"] } }
+  ],
+  "verite": {
+    "coupable": "lea",
+    "mobile": "La gourmandise.",
+    "modeOperatoire": "Léa a emporté le gâteau au jardin et l'a mangé sur le banc.",
+    "chronologie": [
+      { "heure": "15:00", "personnage": "mamie", "lieu": "cuisine", "fait": "Mamie pose le gâteau sur la table.", "temoins": ["lea"] },
+      { "heure": "15:30", "personnage": "lea", "lieu": "jardin", "fait": "Léa sort au jardin avec le gâteau.", "temoins": ["tom"] }
+    ]
+  },
+  "indices": [
+    { "id": "assiette-vide", "nom": "Assiette vide", "texte": "L'assiette du gâteau est vide, une fourchette manque.", "lieu": "cuisine", "element": "cuisine-table", "prouve": "Le gâteau a été emporté.", "vrai": true },
+    { "id": "miettes-banc", "nom": "Miettes sur le banc", "texte": "Des miettes de génoise sur le banc du jardin.", "lieu": "jardin", "element": "jardin-banc", "prouve": "Le gâteau a été mangé au jardin.", "vrai": true, "accuse": ["lea"] },
+    { "id": "emballage", "nom": "Emballage", "texte": "Un emballage de biscuit dans la poubelle.", "lieu": "cuisine", "element": "cuisine-poubelle", "prouve": "Rien : fausse piste.", "vrai": false, "apparition": { "difficultes": ["normale", "difficile"] } }
+  ],
+  "evenements": [
+    { "id": "depart", "tour": 0, "texte": "Dimanche, 16 h. Le gâteau de Mamie a disparu de la table de la cuisine." },
+    { "id": "tom-cuisine", "tour": 3, "texte": "Tom va se servir un verre d'eau à la cuisine.", "deplace": { "tom": "cuisine" } }
+  ],
+  "garde": { "interdits": [{ "motifs": ["c'était moi", "j'ai mangé le gâteau"], "sauf": ["lea"] }] }
+}
