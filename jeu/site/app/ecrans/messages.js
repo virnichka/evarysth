@@ -13,7 +13,7 @@ export async function messages(ctx) {
   const corps = cadre(ctx, vue, { onglet: "messages", titre: "Messages" });
   const dist = distribution(vue);
   const zone = h("div");
-  corps.append(h("p", { class: "doux" }, "Écrire aux autres joueurs ne coûte aucune action. Ni l'hôte ni l'IA ne lisent ces messages."), zone);
+  corps.append(zone);
   const charger = async () => {
     let r;
     try { r = await get(`/api/parties/${id}/messages`); }
@@ -41,6 +41,7 @@ export async function conversation(ctx) {
   const { theme } = d;
   let { vue } = d;
   const { id, avec } = ctx.params;
+  if (avec === vue.moi?.compteId) return ctx.aller(`/partie/${id}/messages`, { remplacer: true });
   const p = [...distribution(vue).values()].find((x) => x.joueur?.compteId === avec);
   const pseudo = p?.joueur?.pseudo || "Joueur";
   const corps = cadre(ctx, vue, { onglet: "messages", titre: pseudo });

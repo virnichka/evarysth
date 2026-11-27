@@ -42,6 +42,9 @@ export async function chargerPartie(ctx) {
   }
 }
 
+/** Personnes présentes, sauf son propre personnage (déjà dans `vue.moi`). */
+export const autresPresents = (vue) => (vue.presents || []).filter((p) => p.joueur?.compteId !== vue.moi?.compteId);
+
 /** Tous les personnages connus (distribution publique, sinon les présents vus). */
 export function distribution(vue) {
   const liste = vue.personnages?.length ? vue.personnages : vue.presents || [];

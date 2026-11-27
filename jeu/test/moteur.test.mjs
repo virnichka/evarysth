@@ -162,6 +162,8 @@ test("partie Soirée à 2 joueurs, de bout en bout jusqu'à la révélation", as
   const lus = ok(await d.agir(coupable, { route: "lire_messages", avec: enqueteur }));
   assert.equal(lus.messages.length, 1);
   assert.equal(ok(await d.vue(coupable)).messagesNonLus, 0);
+  const soi = ok(await d.agir(coupable, { route: "lire_messages", avec: coupable }));
+  assert.equal(soi.messages.length, 0, "pas de fil avec soi-même");
   ok(await d.agir(enqueteur, { route: "montrer", indice: "assiette-vide", a: coupable }));
   assert.ok(ok(await d.vue(coupable)).indices.some((i) => i.id === "assiette-vide" && i.de === enqueteur && i.origine === "montre"));
   assert.ok(ok(await d.vue(enqueteur)).indices.some((i) => i.id === "assiette-vide"), "montrer : on le garde");

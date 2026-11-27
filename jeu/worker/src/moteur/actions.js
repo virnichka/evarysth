@@ -217,7 +217,7 @@ export function lireMessages(etat, compteId, avec) {
     });
   }
   let messages = [];
-  if (avec) {
+  if (avec && avec !== compteId) {
     const fil = miens.filter((m) => m.de === avec || m.a === avec);
     for (const m of fil) if (m.a === compteId) m.lu = true;
     messages = fil.map(({ lu, ...m }) => m);

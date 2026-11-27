@@ -2,12 +2,12 @@
 import { h, quand } from "../dom.js";
 import { post } from "../api.js";
 import { lien, bouton, annonce, feuille } from "../ui.js";
-import { chargerPartie, cadre, distribution, memoriserVue, surveiller } from "./partie.js";
+import { chargerPartie, cadre, distribution, memoriserVue, surveiller, autresPresents } from "./partie.js";
 
 export function pionsDe(vue) {
   const dist = distribution(vue);
   const moi = vue.moi?.personnage;
-  const pions = (vue.presents || []).map((p) => ({ ...dist.get(p.id), ...p, portrait: dist.get(p.id)?.portrait }));
+  const pions = autresPresents(vue).map((p) => ({ ...dist.get(p.id), ...p, portrait: dist.get(p.id)?.portrait }));
   if (moi) pions.push({ ...dist.get(moi.id), id: moi.id, nom: moi.nom, lieu: vue.moi.lieu, joueur: { compteId: vue.moi.compteId, pseudo: vue.moi.pseudo }, moi: true });
   return pions;
 }
@@ -41,7 +41,7 @@ export async function plan(ctx) {
   const rendre = (vue) => {
     const corps = cadre(ctx, vue, { onglet: "plan", large: true });
     const ici = vue.plan.lieux.find((l) => l.id === vue.moi.lieu);
-    const presents = (vue.presents || []).filter((p) => p.lieu === vue.moi.lieu);
+    const presents = autresPresents(vue).filter((p) => p.lieu === vue.moi.lieu);
     const dist = distribution(vue);
     const n = vue.moi.actionsRestantes;
     const enJeu = vue.partie.phase === "jeu";
