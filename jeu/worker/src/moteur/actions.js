@@ -2,7 +2,7 @@
 // messages et vote (gratuits). Fonctions pures : l'appel à l'IA d'une question est fait par l'appelant (deroulement.js).
 import { LIMITES } from "../../../site/commun/contrat.js";
 import { choisir } from "./alea.js";
-import { index, refuser, observer, possede, indiceDisponible, pseudoDe } from "./commun.js";
+import { index, refuser, observer, possede, indiceDisponible, pseudoDe, nomDe } from "./commun.js";
 import { contextePersonnage, MEMOIRE_MAX } from "./contextes.js";
 
 const texte = (v, max, nom) => {
@@ -138,9 +138,22 @@ function question(etat, scenario, j, d) {
   return {
     resultat: { questionsRestantes: it.questionsRestantes },
     ia: {
-      personnage: { id: p.id, nom: p.nom, caractere: p.caractere, secours: p.secours },
+      personnage: { id: p.id, nom: p.nom, caractere: p.caractere, secours: p.secours, garde: gardeDe(scenario, p.id) },
       contexte, question: q, indice, cede: cede.length > 0, repli: repliTexte,
     },
+  };
+}
+
+/**
+ * Données du contrôle de sortie (module ia) : motifs interdits du scénario et nom du coupable (null si c'est ce
+ * personnage). Jamais envoyées au modèle.
+ */
+function gardeDe(scenario, pid) {
+  const coupable = scenario.verite?.coupable;
+  return {
+    interdits: scenario.garde?.interdits || [],
+    coupable: coupable && coupable !== pid ? nomDe(scenario, coupable) : null,
+    noms: scenario.personnages.map((x) => x.nom),
   };
 }
 
@@ -157,7 +170,7 @@ export function noterReponse(etat, scenario, compteId, attente, reponse) {
     const bout = `${attente.personnage.nom} : « ${court(texteReponse, 200)} »`;
     j.tourCourant.appris.push(attente.cede ? `${bout} (il ou elle a cédé devant ${ind?.nom ?? "l'indice"})` : bout);
   }
-  return { texte: texteReponse, ...(attente.cede ? { cede: true } : {}) };
+  return { texte: texteReponse, ...(attente.cede ? { cede: true } : {}), ...(reponse?.avis ? { avis: String(reponse.avis) } : {}) };
 }
 
 function echangerIndice(etat, scenario, j, d, donner) {
