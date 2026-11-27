@@ -25,4 +25,7 @@ Ressources Cloudflare du jeu : nom `evarysth-jeu-…` (Pages `evarysth-jeu`, Wor
   complète jusqu'à la révélation, puis partie de 3 jours menée par la seule tâche planifiée ; échoue sur une erreur de
   console ou si une réponse servie avant la révélation contient la vérité du scénario.
 - **Déploiement** : chaque push sur `main` touchant `jeu/` (workflow `jeu.yml`). Secrets : coffres Cloudflare / GitHub.
+- **Plusieurs sessions Claude** travaillent en parallèle : les chantiers en cours (règles retenues, étapes, fichiers
+  touchés) sont suivis dans les issues GitHub du dépôt (titre « Chantier jeu : … »). Avant de commencer, lire les issues
+  ouvertes, éviter les fichiers d'un chantier en cours, et mettre à jour l'issue de son propre chantier à chaque PR.
 - Textes en français, ton du jeu ; docs au présent, sans journal de chantier.

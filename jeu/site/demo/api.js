@@ -164,7 +164,7 @@ function vueJoueur(p) {
   return {
     partie: { id: p.id, titre: p.titre, etat: p.etat, phase: j.phase, tour: j.tour, nbTours: j.nbTours, prochainTourLe: j.prochainTourLe, ton: p.reglages.ton, mode: p.reglages.mode, voteLimite: j.voteLimite },
     moi: {
-      compteId: MOI, pseudo: pseudo(MOI), lieu: j.lieu, actionsRestantes: j.actions,
+      compteId: MOI, pseudo: pseudo(MOI), identite: null, lieu: j.lieu, actionsRestantes: j.actions,
       personnage: {
         id: fiche.id, nom: fiche.nom, presentation: fiche.presentation, role: "suspect",
         sait: ["Vous avez entendu une dispute dans le bureau vers 22 h.", "Votre oncle vous avait prêté de l'argent, que vous n'avez jamais rendu."],
