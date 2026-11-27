@@ -60,6 +60,7 @@ export function creerEtat(scenario, reglages, joueurs, graine, options = {}) {
     const special = ix.personnages.get(pid).actionSpeciale;
     etat.joueurs[j.compteId] = {
       compteId: j.compteId, pseudo: String(j.pseudo || "Joueur").slice(0, LIMITES.pseudoMax), parti: false,
+      identite: j.identite ? { prenom: j.identite.prenom, nom: j.identite.nom || "", genre: j.identite.genre } : null,
       personnage: pid, lieu: depart, actions: etat.regles.actions, explores: [depart], fouilles: [], indices: [],
       interrogatoire: null, vus: {}, specialRestant: special ? special.usages : 0, historique: [], journalLu: -1,
       tourCourant: nouveauTourCourant(),

@@ -1,7 +1,8 @@
 // Vérificateur d'un scénario (après le schéma) : références, plan, chronologie, solution unique, indices atteignables
 // pour chaque réglage annoncé, garde-fous et réponses de secours. Fonction pure, sans dépendance (Worker et Node).
 // Détail des règles : jeu/docs/scenario.md (« Vérificateur »).
-import { REGLAGES } from "../../../site/commun/contrat.js";
+import { REGLAGES, REPERE } from "../../../site/commun/contrat.js";
+import { personnaliser } from "../moteur/identites.js";
 import { tourReel } from "../moteur/temps.js";
 import { valider } from "./schema.js";
 import schemaScenario from "../../../schema/scenario.schema.json" with { type: "json" };
@@ -22,7 +23,9 @@ export function verifierScenario(scenario) {
   const avertissements = [];
   const err = (m) => { if (!erreurs.includes(m)) erreurs.push(m); };
   const avert = (m) => { if (!avertissements.includes(m)) avertissements.push(m); };
-  const s = scenario;
+  verifierReperes(scenario, err);
+  // Le reste se contrôle sur le scénario aux identités par défaut (repères remplacés), tel qu'une partie le verrait.
+  const s = personnaliser(scenario);
 
   // --- Identifiants uniques et index -------------------------------------------------------------------------------
   const par = (liste, quoi) => {
@@ -418,4 +421,42 @@ export function comparerDecor(scenario, decor) {
     if (x && (x.nom !== p.nom || x.jouable !== p.jouable)) ecarts.push(`personnage « ${p.id} » : nom ou statut jouable différent du décor public`);
   }
   return ecarts;
+}
+
+/** Textes d'un scénario avec leur chemin (pour les messages d'erreur). */
+function* textes(v, chemin = "") {
+  if (typeof v === "string") yield [chemin, v];
+  else if (Array.isArray(v)) for (const [i, x] of v.entries()) yield* textes(x, `${chemin}[${i}]`);
+  else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) yield* textes(x, chemin ? `${chemin}.${k}` : k);
+}
+
+/** Repères (docs/scenario.md, « Identités des joueurs ») : connus, accords possibles, noms des rôles jouables jamais en dur. */
+function verifierReperes(s, err) {
+  const persos = new Map(s.personnages.map((p) => [p.id, p]));
+  const ids = new Set([...persos.keys()]);
+  const motCle = (t) => normaliser(t).replace(/[^a-z0-9' -]/g, " ");
+  const enDur = [];
+  if (s.fiche.identites) {
+    for (const p of s.personnages.filter((x) => x.jouable)) {
+      if (!p.identite) err(`personnage « ${p.id} » : jouable sans identité par défaut (fiche.identites)`);
+      if (!p.role) err(`personnage « ${p.id} » : jouable sans rôle (fiche.identites)`);
+      const noms = [p.nom, p.identite?.prenom, p.identite?.nom].filter((x) => x && x.length > 2);
+      for (const n of noms) enDur.push([p.id, n, new RegExp(`(^|[^a-z0-9])${motCle(n).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^a-z0-9])`)]);
+    }
+  }
+  for (const [chemin, t] of textes(s)) {
+    if (/^personnages\[\d+\]\.(id|nom|identite\.(prenom|nom|genre))$/.test(chemin)) continue;
+    for (const m of t.matchAll(REPERE)) {
+      const [, id, , masc] = m;
+      if (!ids.has(id)) {
+        if (/^[a-z][a-z0-9-]*$/.test(id) && !/^garde\./.test(chemin)) err(`${chemin} : repère inconnu « ${m[0]} »`);
+        continue;
+      }
+      if (masc !== undefined && !persos.get(id).identite?.genre) err(`${chemin} : accord « ${m[0]} » sur un personnage sans genre (identite.genre)`);
+    }
+    if (enDur.length && !/^[a-z0-9-]+$/.test(t)) { // un identifiant (référence) n'est pas un texte
+      const brut = motCle(t.replace(REPERE, " "));
+      for (const [pid, n, re] of enDur) if (re.test(brut)) err(`${chemin} : nom du rôle jouable « ${pid} » écrit en dur (« ${n} ») : utilisez un repère`);
+    }
+  }
 }

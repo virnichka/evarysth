@@ -5,6 +5,7 @@
 // Deux temps : `echoir` (synchrone) applique les tours échus et la clôture, et met en attente le travail de l'IA
 // (récits, révélation) ; `travailler` (asynchrone, un seul à la fois) l'exécute, de préférence depuis l'alarme du
 // Durable Object plutôt que pendant la requête d'un joueur.
+import { personnaliser } from "./identites.js";
 import { creerEtat } from "./etat.js";
 import { agir as agirMoteur, noterReponse, lireMessages, quitter } from "./actions.js";
 import { avancerTour, noterRecit } from "./tours.js";
@@ -69,7 +70,12 @@ export class Deroulement {
     const deja = this.stock.lire("etat");
     if (deja) return { prochainTourLe: deja.prochainTourLe };
     try {
-      const etat = creerEtat(scenario, reglages, joueurs, graine ?? graineAleatoire(), { partie, maintenant: maintenant ?? this.horloge() });
+      const g = graine ?? graineAleatoire(), options = { partie, maintenant: maintenant ?? this.horloge() };
+      // Attribution d'abord (indépendante des textes), puis scénario personnalisé aux identités des joueurs et état
+      // recréé dessus avec la même graine : même distribution, textes et noms de la partie.
+      const brouillon = creerEtat(scenario, reglages, joueurs, g, options);
+      scenario = personnaliser(scenario, joueurs.map((j) => ({ personnage: brouillon.joueurs[j.compteId].personnage, identite: j.identite })));
+      const etat = creerEtat(scenario, reglages, joueurs, g, options);
       this.stock.ecrire("scenario", scenario);
       this.scenario = scenario;
       this.enregistrer(etat);

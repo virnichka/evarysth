@@ -41,7 +41,7 @@ export function promptPersonnage(contexte, question) {
     p.presentation ? `Présentation : ${p.presentation}` : "",
     p.caractere ? `Caractère et voix : ${p.caractere}` : "",
     contexte.lieu ? `Tu te trouves : ${contexte.lieu}.` : "",
-    i ? `Tu parles à ${i.pseudo}, qui joue ${i.personnage}${i.presentation ? ` (${i.presentation})` : ""}.` : "",
+    i ? `Tu parles à ${i.pseudo ? `${i.pseudo}, qui joue ${i.personnage}` : i.personnage}${i.presentation ? ` (${i.presentation})` : ""}.` : "",
     "",
     "[CE QUE TU SAIS]",
     liste([...(p.sait || []), ...(contexte.temoin || []).map((f) => `${f.heure ? f.heure + ", " : ""}${f.lieu ? f.lieu + " : " : ""}${f.fait}`)]),
@@ -49,7 +49,7 @@ export function promptPersonnage(contexte, question) {
   if (secrets.length) lignes.push("", "[SECRETS]", ...secrets);
   if (p.objectifSecret) lignes.push("", "[OBJECTIF]", `Ton objectif, ne le dis jamais : ${p.objectifSecret}`);
   if (contexte.indiceMontre && !maintenant) {
-    lignes.push("", "[INDICE MONTRÉ]", `${i?.pseudo || "Le joueur"} te montre : ${contexte.indiceMontre.nom} — ${contexte.indiceMontre.texte}`,
+    lignes.push("", "[INDICE MONTRÉ]", `${i?.pseudo || i?.personnage || "Le joueur"} te montre : ${contexte.indiceMontre.nom} — ${contexte.indiceMontre.texte}`,
       "Réagis selon ce que tu sais, sans rien céder de tes secrets.");
   }
   lignes.push(
@@ -81,7 +81,7 @@ function replique(question, indice) {
 
 export function promptRecit(contexte) {
   const systeme = [
-    `Tu es le narrateur d'un jeu d'enquête entre amis. Tu écris le récit du tour ${contexte.tour} sur ${contexte.nbTours} pour ${contexte.joueur?.pseudo}, qui joue ${contexte.joueur?.personnage}.`,
+    `Tu es le narrateur d'un jeu d'enquête entre amis. Tu écris le récit du tour ${contexte.tour} sur ${contexte.nbTours} pour ${contexte.joueur?.pseudo ? `${contexte.joueur.pseudo}, qui joue ${contexte.joueur.personnage}` : contexte.joueur?.personnage}.`,
     "Écris en français, à la deuxième personne du pluriel (vous), un seul paragraphe de 80 à 180 mots.",
     ton(contexte.ton),
     "N'utilise que les faits fournis : ce que ce personnage a vu ou appris. N'invente aucun indice, aucun aveu, aucune accusation, ne désigne aucun coupable.",
