@@ -50,7 +50,8 @@ export const REGLAGES = Object.freeze({
 
 /** États d'une partie (D1 `parties.etat`) et phases de jeu (vue joueur `partie.phase`). */
 export const ETATS_PARTIE = Object.freeze(["attente", "en_cours", "finie", "arretee"]);
-export const PHASES = Object.freeze(["jeu", "vote", "revelation"]);
+/** `cloture` : votes clos, la révélation s'écrit (plus aucune action ni vote). */
+export const PHASES = Object.freeze(["jeu", "vote", "cloture", "revelation"]);
 
 /** Rôles d'utilisateur (D1 `comptes.role`). */
 export const ROLES = Object.freeze(["joueur", "hote", "admin"]);
