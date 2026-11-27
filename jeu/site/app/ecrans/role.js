@@ -39,7 +39,9 @@ export async function role(ctx) {
         h("p", { class: "secret" }, "Secret · ne montrez pas votre écran"),
         h("div", { class: "interlocuteur" }, theme.portrait(dist.get(p.id) || p, { taille: 80, etiquette: `Portrait de ${p.nom}` }),
           h("div", {}, h("h2", { style: { margin: 0 } }, p.nom), h("p", { class: "doux", style: { margin: 0 } }, p.presentation))),
-        p.role === "coupable" ? h("p", { class: "bandeau", style: { marginTop: "12px" } }, "C'est vous qui avez fait le coup. Brouillez les pistes sans vous trahir.") : null,
+        p.role === "coupable" ? h("p", { class: "bandeau", style: { marginTop: "12px" } }, (vue.vote?.crimes?.length ?? 1) > 1 && p.coupableDe?.length
+          ? `C'est vous qui êtes derrière : ${p.coupableDe.map((c) => c.nom).join(" et ")}. Brouillez les pistes sans vous trahir.`
+          : "C'est vous qui avez fait le coup. Brouillez les pistes sans vous trahir.") : null,
         p.sait?.length ? [h("h3", { style: { marginTop: "14px" } }, "Ce que vous savez"), h("ul", {}, p.sait.map((x) => h("li", { class: "recit" }, x)))] : null,
         p.objectifSecret ? [h("h3", {}, "Votre objectif secret"), h("p", { class: "recit" }, p.objectifSecret)] : null,
         spNom ? [h("h3", {}, "Action spéciale"), h("p", {}, h("b", {}, spNom), sp?.description || sp?.aide ? ` — ${sp.description || sp.aide}` : ""),

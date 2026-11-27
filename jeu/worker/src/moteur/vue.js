@@ -3,13 +3,16 @@
 // sa pièce (ou à leur dernière position vue) ; un indice faux a la même forme qu'un vrai.
 import { index, refuser, pseudoDe, joueursActifs } from "./commun.js";
 import { sitesDe, siteDe } from "../../../site/commun/contrat.js";
+import { crimesTires, formeDuVote } from "./verites.js";
 
 export function vueJoueur(etat, scenario, compteId) {
   const j = etat.joueurs[compteId];
   if (!j) refuser("interdit", "Vous ne participez pas à cette partie.");
   const ix = index(scenario);
   const p = ix.personnages.get(j.personnage);
-  const estCoupable = etat.reglages.mode === "suspects" && p.id === scenario.verite?.coupable;
+  const crimes = crimesTires(scenario);
+  const commis = etat.reglages.mode === "suspects" ? crimes.filter((c) => c.coupable === p.id) : [];
+  const estCoupable = commis.length > 0;
   // Le joueur coupable sait ce qu'il a fait (ses propres secrets) : c'est sa fiche, pas la solution d'un autre.
   const sait = [...(p.sait || [])];
   if (estCoupable) {
@@ -45,6 +48,7 @@ export function vueJoueur(etat, scenario, compteId) {
       compteId, pseudo: pseudoDe(j), identite: j.identite ?? null, lieu: j.lieu, site: siteDe(scenario, j.lieu), actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,
       personnage: {
         id: p.id, nom: p.nom, presentation: p.presentation, role: estCoupable ? "coupable" : "suspect",
+        coupableDe: commis.map((c) => ({ id: c.id, nom: c.nom })),
         sait, objectifSecret: p.objectifSecret ?? null,
         actionSpeciale: a ? { id: a.id, nom: a.nom, description: a.description, usagesRestants: j.specialRestant } : null,
       },
@@ -79,9 +83,10 @@ export function vueJoueur(etat, scenario, compteId) {
     journal: { dernierTour: derniere ? derniere.tour : null, nonLu: !!derniere && j.journalLu < derniere.tour },
     vote: {
       ouvert: voteOuvert, limite: voteOuvert ? etat.prochainTourLe : null,
-      monVote: mon ? { coupable: mon.coupable, justification: mon.justification } : null,
+      monVote: mon ? (({ le, ...v }) => v)(formeDuVote(scenario, mon)) : null,
       votants: Object.keys(etat.votes).filter((c) => !etat.joueurs[c]?.parti).length,
       inscrits: joueursActifs(etat).length,
+      crimes: crimes.map((c) => ({ id: c.id, nom: c.nom, question: c.question })),
     },
   };
 }

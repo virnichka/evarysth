@@ -1,8 +1,9 @@
 // Vérificateur d'un scénario (après le schéma) : références, plan, chronologie, solution unique, indices atteignables
 // pour chaque réglage annoncé, garde-fous et réponses de secours. Fonction pure, sans dépendance (Worker et Node).
 // Détail des règles : jeu/docs/scenario.md (« Vérificateur »).
-import { REGLAGES, REPERE, sitesDe, voisins } from "../../../site/commun/contrat.js";
+import { REGLAGES, REPERE, LIMITES, sitesDe, voisins } from "../../../site/commun/contrat.js";
 import { personnaliser } from "../moteur/identites.js";
+import { crimesDe, projeter, combinaisons as combinaisonsDeVariantes } from "../moteur/verites.js";
 import { tourReel } from "../moteur/temps.js";
 import { valider } from "./schema.js";
 import schemaScenario from "../../../schema/scenario.schema.json" with { type: "json" };
@@ -24,8 +25,66 @@ export function verifierScenario(scenario) {
   const err = (m) => { if (!erreurs.includes(m)) erreurs.push(m); };
   const avert = (m) => { if (!avertissements.includes(m)) avertissements.push(m); };
   verifierReperes(scenario, err);
+  verifierCrimes(scenario, err);
+  if (erreurs.length) return { ok: false, erreurs, avertissements };
+
+  // Chaque combinaison de variantes (une par crime) se contrôle comme un scénario à part ; un message propre à certaines
+  // combinaisons les cite.
+  const combis = combinaisonsDeVariantes(scenario);
+  const connus = new Set(scenario.indices.map((i) => i.id));
+  const resultats = combis.map((t) => verifierProjection(projeter(scenario, t), connus));
+  const nomCombi = (t) => Object.entries(t).map(([c, v]) => `${c}.${v}`).join(" + ");
+  const fusionner = (cle, ajouter) => {
+    const ou = new Map();
+    resultats.forEach((x, k) => { for (const m of x[cle]) ou.set(m, [...(ou.get(m) || []), k]); });
+    for (const [m, ks] of ou) ajouter(ks.length === combis.length ? m : `${m} [variantes ${ks.map((k) => nomCombi(combis[k])).join(" ; ")}]`);
+  };
+  fusionner("erreurs", err);
+  fusionner("avertissements", avert);
+  return { ok: erreurs.length === 0, erreurs, avertissements };
+}
+
+/** Forme des crimes et des variantes, références `crime.variante` (sur le scénario tel qu'écrit). */
+function verifierCrimes(scenario, err) {
+  const v = scenario.verite;
+  const unique = ["coupable", "mobile", "modeOperatoire", "chronologie"];
+  if (v.crimes && unique.some((k) => k in v)) err("vérité : « crimes » et les champs d'un crime à la fois");
+  if (!v.crimes && unique.some((k) => !(k in v))) err(`vérité : ${unique.filter((k) => !(k in v)).join(", ")} requis (ou « crimes »)`);
+  if (!v.crimes && !unique.every((k) => k in v)) return;
+  const crimes = crimesDe(scenario);
+  if (crimes.length > LIMITES.crimesMax) err(`vérité : ${crimes.length} crimes, ${LIMITES.crimesMax} au plus`);
+  const persos = new Set(scenario.personnages.map((p) => p.id));
+  const cles = new Set();
+  const vusCrimes = new Set();
+  for (const c of crimes) {
+    if (vusCrimes.has(c.id)) err(`crime « ${c.id} » en double`);
+    vusCrimes.add(c.id);
+    if (c.variantes.length > LIMITES.variantesParCrime) err(`crime « ${c.id} » : ${c.variantes.length} variantes, ${LIMITES.variantesParCrime} au plus`);
+    for (const x of c.variantes) {
+      const cle = `${c.id}.${x.id}`;
+      if (cles.has(cle)) err(`variante « ${cle} » en double`);
+      cles.add(cle);
+      for (const pid of [...Object.keys(x.sait || {}), ...Object.keys(x.cache || {})]) {
+        if (!persos.has(pid)) err(`variante « ${cle} » : personnage inconnu « ${pid} »`);
+      }
+    }
+  }
+  const refs = (liste, ou) => { for (const x of liste || []) if (!cles.has(x)) err(`${ou} : variante inconnue « ${x} »`); };
+  for (const i of scenario.indices) {
+    refs(i.apparition?.variantes, `indice « ${i.id} »`);
+    if (i.crime && !vusCrimes.has(i.crime)) err(`indice « ${i.id} » : crime inconnu « ${i.crime} »`);
+  }
+  for (const e of scenario.evenements || []) refs(e.variantes, `événement « ${e.id} »`);
+}
+
+/** Contrôles d'un scénario projeté sur une combinaison de variantes ; `connus` : indices de toutes les variantes. */
+function verifierProjection(projete, connus) {
+  const erreurs = [];
+  const avertissements = [];
+  const err = (m) => { if (!erreurs.includes(m)) erreurs.push(m); };
+  const avert = (m) => { if (!avertissements.includes(m)) avertissements.push(m); };
   // Le reste se contrôle sur le scénario aux identités par défaut (repères remplacés), tel qu'une partie le verrait.
-  const s = personnaliser(scenario);
+  const s = personnaliser(projete);
 
   // --- Identifiants uniques et index -------------------------------------------------------------------------------
   const par = (liste, quoi) => {
@@ -44,7 +103,7 @@ export function verifierScenario(scenario) {
   }
   const refLieu = (id, ou) => { if (!lieux.has(id)) err(`${ou} : pièce inconnue « ${id} »`); };
   const refPerso = (id, ou) => { if (!personnages.has(id)) err(`${ou} : personnage inconnu « ${id} »`); };
-  const refIndice = (id, ou) => { if (!indices.has(id)) err(`${ou} : indice inconnu « ${id} »`); };
+  const refIndice = (id, ou) => { if (!indices.has(id) && !connus.has(id)) err(`${ou} : indice inconnu « ${id} »`); };
   const nom = (id) => personnages.get(id)?.nom ?? id;
 
   // --- Plan : liaisons, départ, verrous, dessin ---------------------------------------------------------------------
@@ -149,51 +208,59 @@ export function verifierScenario(scenario) {
   };
   for (const i of s.indices) if (cycle(i.id)) { err(`prérequis en cycle autour de l'indice « ${i.id} »`); break; }
 
-  // --- Vérité et chronologie -------------------------------------------------------------------------------------------
-  const v = s.verite;
-  refPerso(v.coupable, "vérité, coupable");
-  // Heures en minutes absolues : la chronologie est dans l'ordre, un recul de plus de 12 h passe au lendemain.
-  let jour = 0, avant = null;
-  const minutes = v.chronologie.map((f) => {
-    const [h, m] = f.heure.split(":").map(Number);
-    let x = jour + h * 60 + m;
-    if (avant != null && x < avant - 12 * 60) { jour += 24 * 60; x += 24 * 60; }
-    avant = x;
-    return x;
-  });
-  const vus = new Map(); // personnage → [{ heure, minute, lieu }]
-  v.chronologie.forEach((f, rang) => {
-    const ou = `chronologie ${f.heure}`;
-    refPerso(f.personnage, ou);
-    refLieu(f.lieu, ou);
-    for (const t of f.temoins || []) { refPerso(t, `${ou}, témoin`); if (t === f.personnage) err(`${ou} : ${nom(t)} est témoin de son propre fait`); }
-    for (const pid of [f.personnage, ...(f.temoins || [])]) vus.set(pid, [...(vus.get(pid) || []), { heure: f.heure, minute: minutes[rang], lieu: f.lieu }]);
-  });
-  for (const [pid, faits] of vus) {
-    for (let k = 1; k < faits.length; k++) {
-      if (faits[k].minute < faits[k - 1].minute) err(`chronologie : ${nom(pid)} remonte le temps (${faits[k - 1].heure} puis ${faits[k].heure})`);
-    }
-    for (let a = 0; a < faits.length; a++) for (let b = a + 1; b < faits.length; b++) {
-      if (faits[a].minute === faits[b].minute && faits[a].lieu !== faits[b].lieu) {
-        err(`chronologie : ${nom(pid)} à deux endroits à ${faits[a].heure} (« ${faits[a].lieu} » et « ${faits[b].lieu} »)`);
+  // --- Vérité et chronologie (par crime) ------------------------------------------------------------------------------
+  const crimes = s.verite.crimes;
+  const plusieurs = crimes.length > 1;
+  const etiq = (c) => (plusieurs ? `crime « ${c.id} », ` : "");
+  for (const cr of crimes) {
+    refPerso(cr.coupable, `${etiq(cr)}vérité, coupable`);
+    // Heures en minutes absolues : la chronologie est dans l'ordre, un recul de plus de 12 h passe au lendemain.
+    let jour = 0, avant = null;
+    const minutes = cr.chronologie.map((f) => {
+      const [h, m] = f.heure.split(":").map(Number);
+      let x = jour + h * 60 + m;
+      if (avant != null && x < avant - 12 * 60) { jour += 24 * 60; x += 24 * 60; }
+      avant = x;
+      return x;
+    });
+    const vus = new Map(); // personnage → [{ heure, minute, lieu }]
+    cr.chronologie.forEach((f, rang) => {
+      const ou = `${etiq(cr)}chronologie ${f.heure}`;
+      refPerso(f.personnage, ou);
+      refLieu(f.lieu, ou);
+      for (const t of f.temoins || []) { refPerso(t, `${ou}, témoin`); if (t === f.personnage) err(`${ou} : ${nom(t)} est témoin de son propre fait`); }
+      for (const pid of [f.personnage, ...(f.temoins || [])]) vus.set(pid, [...(vus.get(pid) || []), { heure: f.heure, minute: minutes[rang], lieu: f.lieu }]);
+    });
+    for (const [pid, faits] of vus) {
+      for (let k = 1; k < faits.length; k++) {
+        if (faits[k].minute < faits[k - 1].minute) err(`${etiq(cr)}chronologie : ${nom(pid)} remonte le temps (${faits[k - 1].heure} puis ${faits[k].heure})`);
+      }
+      for (let a = 0; a < faits.length; a++) for (let b = a + 1; b < faits.length; b++) {
+        if (faits[a].minute === faits[b].minute && faits[a].lieu !== faits[b].lieu) {
+          err(`${etiq(cr)}chronologie : ${nom(pid)} à deux endroits à ${faits[a].heure} (« ${faits[a].lieu} » et « ${faits[b].lieu} »)`);
+        }
       }
     }
+    if (!cr.chronologie.some((f) => f.personnage === cr.coupable)) avert(`${etiq(cr)}chronologie : aucun fait du coupable`);
   }
-  if (!v.chronologie.some((f) => f.personnage === v.coupable)) avert("chronologie : aucun fait du coupable");
 
-  // --- Une seule solution ------------------------------------------------------------------------------------------------
-  const vrais = s.indices.filter((i) => i.vrai);
-  const accusants = vrais.filter((i) => i.accuse?.includes(v.coupable));
-  if (!accusants.length) err("solution : aucun indice vrai n'accuse le coupable");
-  for (const i of vrais) {
-    for (const pid of i.accuse || []) if (pid !== v.coupable) err(`solution : l'indice vrai « ${i.id} » accuse un innocent (« ${pid} »)`);
-    if (i.disculpe?.includes(v.coupable)) err(`solution : l'indice vrai « ${i.id} » disculpe le coupable`);
-  }
-  for (const i of s.indices.filter((x) => !x.vrai)) {
-    if (i.disculpe?.includes(v.coupable)) avert(`fausse piste « ${i.id} » : disculpe le coupable (à démentir par un indice vrai)`);
-    for (const pid of i.accuse || []) {
-      if (pid === v.coupable) avert(`fausse piste « ${i.id} » : accuse le coupable (elle ne trompe pas)`);
-      else if (!vrais.some((x) => x.disculpe?.includes(pid))) err(`fausse piste « ${i.id} » : aucun indice vrai ne disculpe « ${pid} »`);
+  // --- Une seule solution (par crime) ---------------------------------------------------------------------------------
+  const duCrime = (cr) => (i) => (i.crime || crimes[0].id) === cr.id;
+  const vraisDe = new Map(crimes.map((cr) => [cr.id, s.indices.filter((i) => i.vrai && duCrime(cr)(i))]));
+  const accusantsDe = new Map(crimes.map((cr) => [cr.id, vraisDe.get(cr.id).filter((i) => i.accuse?.includes(cr.coupable))]));
+  for (const cr of crimes) {
+    const vrais = vraisDe.get(cr.id);
+    if (!accusantsDe.get(cr.id).length) err(`${etiq(cr)}solution : aucun indice vrai n'accuse le coupable`);
+    for (const i of vrais) {
+      for (const pid of i.accuse || []) if (pid !== cr.coupable) err(`${etiq(cr)}solution : l'indice vrai « ${i.id} » accuse un innocent (« ${pid} »)`);
+      if (i.disculpe?.includes(cr.coupable)) err(`${etiq(cr)}solution : l'indice vrai « ${i.id} » disculpe le coupable`);
+    }
+    for (const i of s.indices.filter((x) => !x.vrai && duCrime(cr)(x))) {
+      if (i.disculpe?.includes(cr.coupable)) avert(`fausse piste « ${i.id} » : disculpe le coupable (à démentir par un indice vrai)`);
+      for (const pid of i.accuse || []) {
+        if (pid === cr.coupable) avert(`fausse piste « ${i.id} » : accuse le coupable (elle ne trompe pas)`);
+        else if (!vrais.some((x) => x.disculpe?.includes(pid))) err(`fausse piste « ${i.id} » : aucun indice vrai ne disculpe « ${pid} »`);
+      }
     }
   }
   const faussesPistes = s.indices.filter((i) => !i.vrai).length;
@@ -203,7 +270,7 @@ export function verifierScenario(scenario) {
   const f = s.fiche;
   if (f.joueurs.min > f.joueurs.max) err(`fiche : joueurs min (${f.joueurs.min}) > max (${f.joueurs.max})`);
   if (f.joueurs.max > jouables.length) err(`fiche : ${f.joueurs.max} joueurs annoncés pour ${jouables.length} personnages jouables`);
-  if (f.modes.includes("suspects") && !jouables.includes(v.coupable)) err("mode Suspects : le coupable doit être jouable");
+  for (const cr of crimes) if (f.modes.includes("suspects") && !jouables.includes(cr.coupable)) err(`${etiq(cr)}mode Suspects : le coupable doit être jouable`);
   for (const d of f.durees) if (!REGLAGES.durees.some((x) => x.id === d)) err(`fiche : durée inconnue « ${d} »`);
 
   // --- Emplois du temps pour 3 et 5 tours ------------------------------------------------------------------------------
@@ -233,10 +300,11 @@ export function verifierScenario(scenario) {
     for (const m of g.motifs) if (normaliser(m).trim().length < 3) err(`garde ${k} : motif trop court « ${m} »`);
     for (const pid of g.sauf || []) refPerso(pid, `garde ${k}`);
   }
-  const nomCoupable = normaliser(nom(v.coupable));
-  const prenoms = nomCoupable.split(/\s+/).filter((x) => x.length > 2);
-  if (!interdits.some((g) => !g.sauf?.length && g.motifs.some((m) => prenoms.some((x) => normaliser(m).includes(x))))) {
-    avert("garde : aucun motif ne protège le nom du coupable");
+  for (const cr of crimes) {
+    const prenoms = normaliser(nom(cr.coupable)).split(/\s+/).filter((x) => x.length > 2);
+    if (!interdits.some((g) => !g.sauf?.length && g.motifs.some((m) => prenoms.some((x) => normaliser(m).includes(x))))) {
+      avert(`${etiq(cr)}garde : aucun motif ne protège le nom du coupable`);
+    }
   }
   const interditPour = (pid, texte) => {
     const t = normaliser(texte);
@@ -258,7 +326,7 @@ export function verifierScenario(scenario) {
 
   // --- Atteignabilité pour chaque réglage annoncé ------------------------------------------------------------------------
   if (!erreurs.length) {
-    const combis = combinaisons(s, jouables, v.coupable);
+    const combis = combinaisons(s, jouables, [...new Set(crimes.map((c) => c.coupable))]);
     if (combis.tronque) avert(`trop de combinaisons de joueurs : ${NB_COMBINAISONS_MAX} contrôlées`);
     const echecs = new Map(); // message → nombre de réglages
     const noter = (m, reglage) => { const e = echecs.get(m) || { n: 0, reglage }; e.n++; echecs.set(m, e); };
@@ -277,22 +345,25 @@ export function verifierScenario(scenario) {
             if (cle?.element && elements.get(cle.element)?.lieu === l.id) noter(`pièce « ${l.id} » : sa clé « ${cle.id} » est à l'intérieur`, reglage);
             else noter(`pièce « ${l.id} » inaccessible`, reglage);
           }
-          const preuves = accusants.filter((i) => a.indices.has(i.id));
-          if (!preuves.length) noter("aucun indice vrai accusant le coupable n'est atteignable", reglage);
-          else if (preuves.length === 1) noterAvert("un seul indice vrai accusant le coupable est atteignable", reglage);
-          else if (preuves.every((i) => a.indices.get(i.id) >= N) && N > 1) noterAvert("les preuves contre le coupable n'apparaissent qu'au dernier tour", reglage);
-          for (const i of s.indices.filter((x) => !x.vrai && a.indices.has(x.id))) {
-            for (const pid of i.accuse || []) {
-              if (pid !== v.coupable && !vrais.some((x) => x.disculpe?.includes(pid) && a.indices.has(x.id))) {
-                noterAvert(`fausse piste « ${i.id} » : rien d'atteignable ne disculpe « ${pid} »`, reglage);
+          for (const cr of crimes) {
+            const vrais = vraisDe.get(cr.id);
+            const preuves = accusantsDe.get(cr.id).filter((i) => a.indices.has(i.id));
+            if (!preuves.length) noter(`${etiq(cr)}aucun indice vrai accusant le coupable n'est atteignable`, reglage);
+            else if (preuves.length === 1) noterAvert(`${etiq(cr)}un seul indice vrai accusant le coupable est atteignable`, reglage);
+            else if (preuves.every((i) => a.indices.get(i.id) >= N) && N > 1) noterAvert(`${etiq(cr)}les preuves contre le coupable n'apparaissent qu'au dernier tour`, reglage);
+            for (const i of s.indices.filter((x) => !x.vrai && duCrime(cr)(x) && a.indices.has(x.id))) {
+              for (const pid of i.accuse || []) {
+                if (pid !== cr.coupable && !vrais.some((x) => x.disculpe?.includes(pid) && a.indices.has(x.id))) {
+                  noterAvert(`fausse piste « ${i.id} » : rien d'atteignable ne disculpe « ${pid} »`, reglage);
+                }
               }
             }
-          }
-          // Budget d'actions : fouilles et pièces à parcourir pour la preuve la moins chère (prérequis et clés compris).
-          if (preuves.length) {
-            const cout = Math.min(...preuves.map((i) => coutIndice(s, i.id, { indices, elements, lieux, depart, a })));
-            const budget = joues.length * (s.regles.actionsParTour) * N;
-            if (cout > budget) noter(`preuve hors de portée : ${cout} actions au moins pour ${budget} disponibles`, reglage);
+            // Budget d'actions : fouilles et pièces à parcourir pour la preuve la moins chère (prérequis et clés compris).
+            if (preuves.length) {
+              const cout = Math.min(...preuves.map((i) => coutIndice(s, i.id, { indices, elements, lieux, depart, a })));
+              const budget = joues.length * (s.regles.actionsParTour) * N;
+              if (cout > budget) noter(`${etiq(cr)}preuve hors de portée : ${cout} actions au moins pour ${budget} disponibles`, reglage);
+            }
           }
         }
       }
@@ -324,18 +395,23 @@ function lieuAuTour(s, p, t, N) {
   return lieu ?? Object.values(p.emploiDuTemps)[0];
 }
 
-/** Ensembles de personnages joués (mode Suspects : coupable compris) pour chaque nombre de joueurs annoncé. */
-function combinaisons(s, jouables, coupable) {
+/**
+ * Ensembles de personnages joués pour chaque nombre de joueurs annoncé ; mode Suspects : les coupables tirés (jouables),
+ * dans l'ordre des crimes, autant qu'il y a de joueurs (comme l'attribution du moteur).
+ */
+function combinaisons(s, jouables, coupablesTires) {
   const liste = [];
-  const suspects = s.fiche.modes.includes("suspects") && jouables.includes(coupable);
-  const autres = suspects ? jouables.filter((p) => p !== coupable) : jouables;
+  const suspects = s.fiche.modes.includes("suspects");
+  const coupables = suspects ? coupablesTires.filter((c) => jouables.includes(c)) : [];
   const vus = new Set();
   for (let n = s.fiche.joueurs.min; n <= Math.min(s.fiche.joueurs.max, jouables.length); n++) {
-    const k = suspects ? n - 1 : n;
+    const imposes = coupables.slice(0, n);
+    const autres = jouables.filter((p) => !imposes.includes(p));
+    const k = n - imposes.length;
     const rec = (debut, choix) => {
       if (liste.length >= NB_COMBINAISONS_MAX) return;
       if (choix.length === k) {
-        const joues = suspects ? [coupable, ...choix] : [...choix];
+        const joues = [...imposes, ...choix];
         const cle = [...joues].sort().join();
         if (!vus.has(cle)) { vus.add(cle); liste.push(joues); }
         return;

@@ -106,12 +106,14 @@ export function promptRevelation(contexte) {
     `${j.pseudo} (${j.personnage}) :`,
     `  actions : ${j.actions?.join(" ; ") || "aucune"}`,
     `  indices : ${j.indices?.join(", ") || "aucun"}`,
-    `  vote : ${j.vote ? `${j.vote.coupable} — « ${propre(j.vote.justification, 300)} »` : "aucun"}`,
+    `  vote : ${j.votes ? j.votes.map((v) => `${v.question} ${v.coupable || "?"} — « ${propre(v.justification, 300)} »`).join(" ; ") : "aucun"}`,
   ].join("\n"));
   const user = [
-    `Coupable : ${contexte.coupable?.nom}${contexte.coupable?.joueur ? ` (joué par ${contexte.coupable.joueur})` : ""}.`,
-    contexte.mobile ? `Mobile : ${contexte.mobile}` : "",
-    contexte.modeOperatoire ? `Mode opératoire : ${contexte.modeOperatoire}` : "",
+    ...(contexte.crimes || []).flatMap((c) => [
+      `${c.question} Coupable : ${c.coupable?.nom}${c.coupable?.joueur ? ` (joué par ${c.coupable.joueur})` : ""}.`,
+      c.mobile ? `  Mobile : ${c.mobile}` : "",
+      c.modeOperatoire ? `  Mode opératoire : ${c.modeOperatoire}` : "",
+    ]),
     "Joueurs :", ...joueurs,
   ].filter(Boolean).join("\n");
   return { systeme, messages: [{ role: "user", content: user }], maxJetons: 450, temperature: 0.8 };
@@ -129,6 +131,7 @@ export function promptJugement(contexte) {
   ].join("\n");
   const j = contexte.joueur || {};
   const user = [
+    contexte.crime && !objectif ? `Question : ${propre(contexte.crime.question, 120)}` : "",
     `Vérité : coupable ${contexte.verite?.coupable} ; mobile : ${contexte.verite?.mobile || "?"} ; mode opératoire : ${contexte.verite?.modeOperatoire || "?"}.`,
     objectif ? `Objectif secret : ${contexte.objectifSecret || "aucun"}` : "",
     `Joueur ${j.pseudo} (${j.personnage}). Actions : ${j.actions?.join(" ; ") || "aucune"}.`,

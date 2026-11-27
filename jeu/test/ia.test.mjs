@@ -244,3 +244,17 @@ test("fournisseurs : réglage, modèle, repli sans clé ni liaison", () => {
   const w = choisirFournisseur({ IA_FOURNISSEUR: "workers-ai", AI: { run() {} }, IA_MODELE: "@cf/mistralai/mistral-small-3.1-24b-instruct" });
   assert.equal(w.modele, "@cf/mistralai/mistral-small-3.1-24b-instruct");
 });
+
+test("garde, plusieurs crimes : les coupables de toutes les variantes sont protégés, le tirage ne se devine pas", () => {
+  for (const vase of ["tom", "zoe"]) {
+    const sc = scenario();
+    const etat = creerEtat(sc, { mode: "suspects", duree: "soiree" }, [{ compteId: "c_a", pseudo: "Julie", personnage: "tom" }, { compteId: "c_b", pseudo: "Marc", personnage: "lea" }], 7, { maintenant: T0, variantes: { vase } });
+    etat.pnj.mamie.lieu = "cuisine";
+    etat.joueurs.c_a.lieu = "cuisine";
+    etat.joueurs.c_a.interrogatoire = { personnage: "mamie", questionsRestantes: 3 };
+    const { ia: a } = agir(etat, sc, "c_a", { route: "questions", personnage: "mamie", texte: "Qui a cassé le vase ?" }, T0);
+    assert.deepEqual([...a.personnage.garde.coupables].sort(), ["Léa", "Tom", "Zoé"]);
+    const g = (t) => controler(t, { personnageId: "mamie", garde: a.personnage.garde, contexte: a.contexte });
+    for (const nom of ["Tom", "Zoé"]) assert.equal(g(`C'est ${nom} le coupable du vase, j'en suis sûre !`).ok, false, `${vase} : ${nom}`);
+  }
+});

@@ -5,6 +5,7 @@ import { choisir } from "./alea.js";
 import { index, refuser, observer, possede, indiceDisponible, pseudoDe, nomDe } from "./commun.js";
 import { nomComplet } from "./identites.js";
 import { contextePersonnage, MEMOIRE_MAX } from "./contextes.js";
+import { crimesTires, coupablesPossibles, formeDuVote } from "./verites.js";
 
 const texte = (v, max, nom) => {
   if (v == null || v === "") return "";
@@ -155,14 +156,13 @@ function question(etat, scenario, j, d) {
 }
 
 /**
- * Données du contrôle de sortie (module ia) : motifs interdits du scénario et nom du coupable (null si c'est ce
- * personnage). Jamais envoyées au modèle.
+ * Données du contrôle de sortie (module ia) : motifs interdits du scénario et noms des coupables de toutes les variantes
+ * (hors ce personnage : le tirage ne se devine pas à ce que l'IA s'interdit). Jamais envoyées au modèle.
  */
 function gardeDe(scenario, pid) {
-  const coupable = scenario.verite?.coupable;
   return {
     interdits: scenario.garde?.interdits || [],
-    coupable: coupable && coupable !== pid ? nomDe(scenario, coupable) : null,
+    coupables: coupablesPossibles(scenario).filter((c) => c !== pid).map((c) => nomDe(scenario, c)),
     noms: scenario.personnages.map((x) => x.nom),
   };
 }
@@ -237,14 +237,30 @@ export function lireMessages(etat, compteId, avec) {
   return { conversations, messages };
 }
 
+/** Vote : une réponse par crime (`crimes`), ou `{ coupable, justification }` pour un scénario à un crime. */
 function voter(etat, scenario, j, d, maintenant) {
   if (etat.phase !== "vote") refuser("action_impossible", "Le vote s'ouvre au dernier tour.");
-  if (!index(scenario).personnages.has(d.coupable)) refuser("requete_invalide", "Désignez un personnage du scénario.");
-  const justification = texte(d.justification, LIMITES.justificationMax, "Justification");
-  if (!justification) refuser("requete_invalide", "Expliquez votre choix en une à trois phrases.");
-  etat.votes[j.compteId] = { coupable: d.coupable, justification, le: maintenant };
-  return { coupable: d.coupable, justification, le: maintenant };
+  const crimes = crimesTires(scenario);
+  const plusieurs = crimes.length > 1;
+  let demande = d.crimes;
+  if (demande == null) {
+    if (plusieurs) refuser("requete_invalide", "Répondez à chaque question.");
+    demande = { [crimes[0].id]: { coupable: d.coupable, justification: d.justification } };
+  }
+  if (typeof demande !== "object" || Array.isArray(demande)) refuser("requete_invalide", "Répondez à chaque question.");
+  const reponses = {};
+  for (const c of crimes) {
+    const r = demande[c.id];
+    if (!r || typeof r !== "object") refuser("requete_invalide", `Répondez à la question « ${c.question} ».`);
+    if (!index(scenario).personnages.has(r.coupable)) refuser("requete_invalide", plusieurs ? `Désignez un personnage pour « ${c.question} ».` : "Désignez un personnage du scénario.");
+    const justification = texte(r.justification, LIMITES.justificationMax, "Justification");
+    if (!justification) refuser("requete_invalide", plusieurs ? `Expliquez votre choix pour « ${c.question} ».` : "Expliquez votre choix en une à trois phrases.");
+    reponses[c.id] = { coupable: r.coupable, justification };
+  }
+  etat.votes[j.compteId] = { crimes: reponses, le: maintenant };
+  return formeDuVote(scenario, etat.votes[j.compteId]);
 }
+
 
 /**
  * Applique une demande d'un joueur. `demande` = corps de la route + `route` :

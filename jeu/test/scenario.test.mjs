@@ -5,9 +5,11 @@ import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import { verifierScenario, comparerDecor, normaliser } from "../worker/src/scenario/verifier.js";
 import { simulerPartie } from "../outils/simulation.mjs";
+import { exempleUnCrime, exemple as exempleComplet } from "./outils/scenarios.mjs";
 
 const lire = (chemin) => JSON.parse(readFileSync(new URL(chemin, import.meta.url), "utf8"));
-const exemple = () => lire("../scenarios/exemple.json");
+// Format à un crime (verite d'avant les crimes multiples) ; le scénario à deux crimes : `deuxCrimes`.
+const exemple = exempleUnCrime, deuxCrimes = exempleComplet;
 const casse = (modifier) => { const s = exemple(); modifier(s); return verifierScenario(s); };
 const echoue = (r, motif) => {
   assert.equal(r.ok, false, "le scénario devrait être refusé");
@@ -148,5 +150,36 @@ test("scénario privé local (s'il existe) : valide, conforme au décor public, 
   for (const duree of ["soiree", "3j"]) for (const joueurs of [2, 6]) {
     const p = simulerPartie(s, { joueurs, duree, graine: 2 });
     assert.equal(p.justes, p.enqueteurs, `${duree}, ${joueurs} joueurs`);
+  }
+});
+
+test("plusieurs crimes : l'exemple à deux crimes passe ; références, formes et bornes contrôlées", () => {
+  assert.deepEqual(verifierScenario(deuxCrimes()).erreurs, []);
+  const casse2 = (modifier) => { const s = deuxCrimes(); modifier(s); return verifierScenario(s); };
+  const echoue2 = (r, motif) => { assert.equal(r.ok, false); assert.ok(r.erreurs.some((e) => motif.test(e)), `attendu ${motif}, reçu ${JSON.stringify(r.erreurs)}`); };
+  const vase = (s) => s.verite.crimes[1];
+  const ind = (s, id) => s.indices.find((i) => i.id === id);
+  echoue2(casse2((s) => { s.verite.coupable = "lea"; }), /« crimes » et les champs d'un crime/);
+  echoue2(casse((s) => { delete s.verite.mobile; }), /mobile requis/);
+  echoue2(casse2((s) => { ind(s, "lacet-tom").apparition.variantes = ["vase.paul"]; }), /variante inconnue « vase\.paul »/);
+  echoue2(casse2((s) => { ind(s, "lacet-tom").crime = "vol"; }), /crime inconnu « vol »/);
+  echoue2(casse2((s) => { vase(s).variantes[0].cache.paul = []; }), /variante « vase\.tom » : personnage inconnu « paul »/);
+  echoue2(casse2((s) => { vase(s).variantes.push(...[1, 2, 3].map((k) => ({ ...vase(s).variantes[0], id: `v${k}` }))); }), /5 variantes, 4 au plus/);
+  echoue2(casse2((s) => { s.verite.crimes.push({ ...vase(s), id: "c3" }, { ...vase(s), id: "c4" }); }), /4 crimes, 3 au plus/);
+  // Un défaut propre à une variante est rapporté avec elle, sans toucher l'autre.
+  const r = casse2((s) => { ind(s, "fil-echarpe").accuse = []; });
+  assert.ok(r.erreurs.some((e) => /crime « vase », solution : aucun indice vrai n'accuse le coupable \[variantes gateau\.a \+ vase\.zoe\]/.test(e)), JSON.stringify(r.erreurs));
+  assert.ok(!r.erreurs.some((e) => e.includes("vase.tom")));
+  // Un indice vrai du vase n'accuse pas d'innocent du gâteau : la solution se juge crime par crime.
+  echoue2(casse2((s) => { ind(s, "lacet-tom").crime = "gateau"; }), /crime « gateau », solution : l'indice vrai « lacet-tom » accuse un innocent/);
+  echoue2(casse2((s) => { vase(s).variantes[1].coupable = "mamie"; }), /crime « vase », mode Suspects : le coupable doit être jouable \[variantes gateau\.a \+ vase\.zoe\]/);
+});
+
+test("plusieurs crimes : parties simulées pour chaque combinaison de variantes, chaque crime résolu", () => {
+  for (const vase of ["tom", "zoe"]) for (const duree of ["soiree", "3j"]) for (const joueurs of [2, 3]) {
+    const r = simulerPartie(deuxCrimes(), { joueurs, duree, graine: 4, variantes: { vase } });
+    assert.deepEqual(r.revelation.crimes.map((c) => c.coupable.id), ["lea", vase]);
+    assert.ok(r.etat.ordre.some((c) => r.etat.joueurs[c].personnage === vase), "le coupable du vase est joué");
+    assert.equal(r.justes, r.enqueteurs, `${vase}, ${duree}, ${joueurs} joueurs`);
   }
 });

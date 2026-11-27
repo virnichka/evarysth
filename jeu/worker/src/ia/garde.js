@@ -93,7 +93,8 @@ const MARQUEURS_SERRES = ["fichedupersonnage", "neletrahisjamais", "neledisjamai
 
 /**
  * Contrôle d'une réponse de personnage.
- * @param garde { interdits: [{ motifs, sauf? }], coupable: nom | null (null : ce personnage est le coupable), noms: [nom] }
+ * @param garde { interdits: [{ motifs, sauf? }], coupables: [nom] (coupables possibles hors ce personnage ; `coupable` : un
+ *   seul nom, ancienne forme), noms: [nom] }
  * @param contexte contexte du personnage (sait, temoin, cache, cede, objectifSecret)
  * @returns { ok: true } | { ok: false, raison }
  */
@@ -105,11 +106,11 @@ export function controler(texte, { personnageId, garde = {}, contexte = {} } = {
     if ((r.sauf || []).includes(personnageId)) continue;
     for (const m of r.motifs || []) if (contientMotif(phrases, m)) return { ok: false, raison: "interdit" };
   }
-  // 2. Le coupable désigné par un autre personnage, sauf si son contexte le sait déjà.
-  if (garde.coupable) {
-    const formes = formesDuNom(garde.coupable, garde.noms || []);
-    const connu = [...(p.sait || []), ...(contexte.temoin || []).map((f) => f.fait), ...cedes(contexte).map((s) => s.aveu || s.texte)]
-      .some((t) => nomEtAccusation(t, formes));
+  // 2. Un coupable possible (toutes variantes) désigné par un autre personnage, sauf si son contexte le sait déjà.
+  const connus = [...(p.sait || []), ...(contexte.temoin || []).map((f) => f.fait), ...cedes(contexte).map((s) => s.aveu || s.texte)];
+  for (const nom of garde.coupables || (garde.coupable ? [garde.coupable] : [])) {
+    const formes = formesDuNom(nom, garde.noms || []);
+    const connu = connus.some((t) => nomEtAccusation(t, formes));
     if (!connu && phrases.some((ph) => nomEtAccusation(ph, formes))) return { ok: false, raison: "coupable" };
   }
   // 3. Secrets non cédés et objectif secret : jamais tels quels.
