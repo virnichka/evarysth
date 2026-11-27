@@ -47,7 +47,7 @@ test("le décor public du manoir suit le schéma et ne contient aucune solution"
 
 test("le dépôt ne contient aucun scénario jouable", () => {
   const fichiers = readdirSync(join(JEU, "scenarios"));
-  for (const f of fichiers) assert.ok(f === "exemple.json" || f.endsWith(".public.json"), `fichier inattendu : scenarios/${f}`);
+  for (const f of fichiers) if (f !== "prives") assert.ok(f === "exemple.json" || f.endsWith(".public.json"), `fichier inattendu : scenarios/${f}`);
 });
 
 function fichiers(dossier) {

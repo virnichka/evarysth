@@ -1,7 +1,7 @@
 # Format des scénarios
 
 Un scénario est un fichier JSON validé par `schema/scenario.schema.json` (format 1), puis par le vérificateur
-(`worker/src/scenario/verifier.js`, lot E). Exemple complet et sans intérêt de jeu : `scenarios/exemple.json`.
+(`worker/src/scenario/verifier.js`). Exemple complet et sans intérêt de jeu : `scenarios/exemple.json`.
 
 ## Confidentialité
 
@@ -37,3 +37,54 @@ Le dernier tour est celui du vote.
 - Mode Suspects : le joueur tiré au sort reçoit `verite.coupable`.
 - Difficulté : un indice dont `apparition.difficultes` exclut la difficulté de la partie n'apparaît pas ; en Facile,
   l'IA rend les personnages plus bavards.
+
+## Vérificateur
+
+`verifierScenario(scenario)` → `{ ok, erreurs, avertissements }` (fonction pure, Worker et Node). Il valide d'abord le
+schéma (une erreur de schéma arrête là), puis :
+
+- **Références** : chaque pièce, élément, personnage et indice cité existe (liaisons, verrous, emplois du temps,
+  prérequis, `cedeSi`, `secours.indices`, témoins, `deplace`, `revele`, `pour`, `sauf`) ; identifiants uniques ;
+  un indice se trouve quelque part (élément de sa pièce, départ ou événement) ; prérequis sans cycle.
+- **Plan** : liaisons réciproques, une seule pièce de départ, jamais verrouillée ; chaque pièce accessible, la clé d'une
+  pièce verrouillée trouvable sans y entrer.
+- **Chronologie** : faits dans l'ordre (un recul de plus de 12 h passe au lendemain : 23:40 puis 00:10) ; personne à
+  deux endroits à la même heure (auteur ou témoin), personne qui remonte le temps.
+- **Une seule solution** : aucun indice vrai n'accuse un innocent ni ne disculpe le coupable ; au moins un indice vrai
+  accuse le coupable ; chaque innocent accusé par une fausse piste est disculpé par un indice vrai.
+- **Indices suffisants, sans hasard** : pour chaque durée et difficulté annoncées et chaque ensemble de personnages
+  joués possible (coupable compris en mode Suspects, de `joueurs.min` à `joueurs.max`), toutes les pièces s'ouvrent et
+  une preuve contre le coupable est atteignable (indices de départ des seuls personnages joués, événements, fouilles
+  avec prérequis et clés, tour d'apparition dans la partie) ; le coût minimal de cette preuve (fouilles et pièces à
+  traverser) tient dans les actions de la partie. Les joueurs se montrant leurs indices, un indice trouvé sert à tous.
+- **Modes et joueurs** : assez de personnages jouables pour `joueurs.max`, coupable jouable en mode Suspects.
+- **Garde-fous et secours** : au moins un motif interdit, aucun motif de moins de 3 caractères ; aucune réponse écrite
+  (secours, initiatives) d'un personnage ne contient un motif qui lui est interdit (comparaison sans accents ni
+  majuscules) ; chaque personnage a des réponses `defaut` non vides.
+
+Les avertissements signalent ce qui est jouable mais fragile : une seule preuve atteignable, preuves seulement au
+dernier tour, secret qui cède sans aveu ni réponse de secours, personnage sans esquive, deux entrées d'emploi du temps
+fondues en 3 tours, rendez-vous d'initiative dans une pièce où le personnage n'est pas, nom du coupable non protégé.
+
+## Écrire un scénario
+
+1. Partir du décor public `scenarios/<id>.public.json` (ou en créer un) : pièces, éléments, personnages visibles.
+   Le scénario complet en reprend exactement les identifiants ; il s'écrit dans `scenarios/prives/<id>.json`.
+2. Écrire la vérité (coupable, mobile, mode opératoire, chronologie horodatée), puis les indices : des preuves vraies
+   qui `accuse`nt le coupable, des fausses pistes (`vrai: false`) qui accusent des innocents, chacune démentie par un
+   indice vrai qui les `disculpe`. Chaque personnage a un secret (`cache`) avec son mensonge et l'indice qui le fait
+   céder, un objectif secret et des réponses de secours (`defaut`, `esquive`, une réaction par indice pertinent) :
+   la partie doit se jouer sans IA.
+3. Garde-fous : motifs qui révèlent la solution (nom du coupable avec « a tué », « a empoisonné »… ; détails du mode
+   opératoire), sans viser ce que les indices montrent déjà.
+4. Contrôler : `node jeu/outils/verifier-scenario.mjs scenarios/prives/<id>.json --simuler` (n'affiche jamais la
+   solution). `--simuler` joue des parties avec le moteur (`outils/simulation.mjs` : joueurs méthodiques qui fouillent,
+   se montrent leurs indices, font céder les personnages de l'IA et votent d'après les indices réunis) pour chaque
+   durée, difficulté et nombre de joueurs extrême. `cd jeu && node --test` contrôle aussi le scénario privé local
+   `scenarios/prives/manoir-grevin.json` s'il existe.
+
+## Charger un scénario
+
+L'administrateur l'envoie à la base : `node jeu/outils/charger-scenario.mjs <fichier.json> [--visibilite=…]`, ou
+`PUT /api/admin/scenarios/:id`. Les deux appliquent le schéma puis le vérificateur et refusent un scénario incohérent
+(liste des erreurs dans la réponse). Le fichier ne passe jamais par le dépôt.
