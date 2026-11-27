@@ -43,7 +43,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `POST /api/auth/deconnexion` | — | 204, cookie effacé |
 | `GET /api/moi` | — | `{ compte }` |
 | `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
-| `DELETE /api/moi` | — | 204 ; compte, sessions et participations supprimés |
+| `DELETE /api/moi` | — | 204 ; `Partie.quitter` pour chaque partie en cours, puis compte, sessions et participations supprimés |
 
 `compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie.
 
@@ -148,8 +148,8 @@ Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par
   pour les alertes ;
 - `journal(compteId)` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (marque le journal lu ; lu par
   la route du lot F) ;
-- `quitter(compteId)` → `{ parti: true }` : appelé par le lot A à la suppression d'un compte (la participation n'est
-  plus retirée de D1) ; le joueur devient « Joueur parti », son personnage reste en place, il ne compte plus dans « tous
+- `quitter(compteId)` → `{ parti: true }` (idempotent) : appelé par le lot A pour chaque partie en cours, avant de
+  supprimer le compte ; le joueur devient « Joueur parti », son personnage reste en place, il ne compte plus dans « tous
   ont voté » et ne reçoit plus ni récit ni message ;
 - `exporter()` → `{ etat, scenarioId }` (réservé à l'administration et aux tests, jamais exposé à un joueur).
 
