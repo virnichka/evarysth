@@ -3,11 +3,18 @@ import { REGLAGES, LIMITES } from "../../site/commun/contrat.js";
 import { ErreurApi } from "./http.js";
 import { valider } from "./scenario/schema.js";
 import { envoyerEmail, emailLancement, masquer } from "./email.js";
+import { consommer } from "./comptes.js";
 import schemaScenario from "../../schema/scenario.schema.json" with { type: "json" };
 
 /** Alphabet des codes de partie : sans 0/O/1/I (32 signes, tirage sans biais). */
 export const ALPHABET_CODE = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
 const VISIBILITES = ["prive", "hotes", "public"];
+/** Plafond par IP des consultations d'invitation et des inscriptions (contre l'énumération des codes de partie). */
+export const PLAFOND_INVITATIONS = { prefixe: "invitation", max: 30, fenetreMs: 10 * 60_000 };
+
+async function limiterInvitations(env, request) {
+  if (!(await consommer(env, request, PLAFOND_INVITATIONS))) throw new ErreurApi("trop_de_demandes", "Trop de tentatives : réessayez dans quelques minutes.");
+}
 
 export function codePartie() {
   return [...crypto.getRandomValues(new Uint8Array(4))].map((o) => ALPHABET_CODE[o & 31]).join("");
@@ -99,18 +106,19 @@ async function creerPartie({ env, compte, corps }) {
       ]);
       return { partie: resumePartie(await lirePartie(env, id)) };
     } catch (e) {
-      if (!/UNIQUE|constraint/i.test(String(e?.message))) throw e;
+      if (!/UNIQUE/i.test(String(e?.message))) throw e;
     }
   }
   throw new ErreurApi("erreur_serveur", "Impossible d'attribuer un code de partie : réessayez.");
 }
 
-async function rejoindre({ env, compte, params }) {
+async function rejoindre({ request, env, compte, params }) {
+  await limiterInvitations(env, request);
   const l = await lirePartie(env, params.id);
   const deja = await env.DB.prepare("SELECT exclu FROM participations WHERE partie_id = ?1 AND compte_id = ?2").bind(l.id, compte.id).first();
   if (deja?.exclu) throw new ErreurApi("interdit", "L'hôte vous a retiré de cette partie");
   if (deja) return { partie: resumePartie(l) };
-  if (l.etat !== "attente") throw new ErreurApi("partie_lancee", "La partie a déjà commencé");
+  if (l.etat !== "attente" || l.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé");
   const reglages = lireJson(l.reglages);
   if (l.nb_inscrits >= (reglages.maxJoueurs || LIMITES.joueursMax)) throw new ErreurApi("partie_pleine", "La partie est complète");
   if (compte.pseudo) {
@@ -123,20 +131,31 @@ async function rejoindre({ env, compte, params }) {
   // Place réservée dans la même requête : deux arrivées simultanées ne dépassent pas le maximum.
   const r = await env.DB.prepare(
     `INSERT INTO participations (partie_id, compte_id, rejoint_le)
-     SELECT ?1, ?2, ?3 WHERE (SELECT etat FROM parties WHERE id = ?1) = 'attente'
+     SELECT ?1, ?2, ?3 WHERE (SELECT etat = 'attente' AND lance_le IS NULL FROM parties WHERE id = ?1)
        AND (SELECT COUNT(*) FROM participations WHERE partie_id = ?1 AND exclu = 0) < ?4`
   ).bind(l.id, compte.id, Date.now(), reglages.maxJoueurs || LIMITES.joueursMax).run();
-  if (!r.meta?.changes) throw new ErreurApi("partie_pleine", "La partie est complète ou vient de commencer");
+  if (!r.meta?.changes) {
+    const p = await lirePartie(env, l.id);
+    if (p.etat !== "attente" || p.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé");
+    throw new ErreurApi("partie_pleine", "La partie est complète");
+  }
   return { partie: resumePartie(await lirePartie(env, l.id)) };
 }
 
 async function exclure({ env, compte, params, corps }) {
   const l = await partieDeLHote(env, compte, params.id);
-  if (l.etat !== "attente") throw new ErreurApi("partie_lancee", "On n'exclut un joueur qu'avant le lancement");
+  if (l.etat !== "attente" || l.lance_le) throw new ErreurApi("partie_lancee", "On n'exclut un joueur qu'avant le lancement");
   if (typeof corps.compteId !== "string") throw new ErreurApi("requete_invalide", "compteId attendu");
   if (corps.compteId === l.hote_id) throw new ErreurApi("requete_invalide", "L'hôte ne s'exclut pas de sa partie");
-  const r = await env.DB.prepare("UPDATE participations SET exclu = 1 WHERE partie_id = ?1 AND compte_id = ?2").bind(l.id, corps.compteId).run();
-  if (!r.meta?.changes) throw new ErreurApi("introuvable", "Ce joueur n'est pas inscrit");
+  const r = await env.DB.prepare(
+    `UPDATE participations SET exclu = 1 WHERE partie_id = ?1 AND compte_id = ?2
+     AND (SELECT etat = 'attente' AND lance_le IS NULL FROM parties WHERE id = ?1)`
+  ).bind(l.id, corps.compteId).run();
+  if (!r.meta?.changes) {
+    const p = await lirePartie(env, l.id);
+    if (p.etat !== "attente" || p.lance_le) throw new ErreurApi("partie_lancee", "On n'exclut un joueur qu'avant le lancement");
+    throw new ErreurApi("introuvable", "Ce joueur n'est pas inscrit");
+  }
   return undefined;
 }
 
@@ -146,44 +165,46 @@ async function lancer({ env, ctx, compte, params, corps }) {
   const s = await env.DB.prepare("SELECT fiche, contenu FROM scenarios WHERE id = ?1").bind(l.scenario_id).first();
   if (!s) throw new ErreurApi("introuvable", "Le scénario de cette partie n'existe plus");
   const fiche = lireJson(s.fiche), scenario = lireJson(s.contenu);
-  const liste = await inscrits(env, l.id);
-  const min = Math.max(fiche.joueurs?.min ?? LIMITES.joueursMin, LIMITES.joueursMin);
-  if (liste.length < min) throw new ErreurApi("requete_invalide", `Il faut au moins ${min} joueurs pour lancer`);
-  const sansPseudo = liste.filter((i) => !i.pseudo).length;
-  if (sansPseudo) throw new ErreurApi("requete_invalide", `${sansPseudo} inscrit${sansPseudo > 1 ? "s n'ont" : " n'a"} pas encore de pseudo`);
-
   const attribution = corps.attribution ?? {};
-  if (typeof attribution !== "object" || Array.isArray(attribution)) throw new ErreurApi("requete_invalide", "attribution : objet { compteId: personnageId }");
-  const jouables = new Set((scenario.personnages || []).filter((p) => p.jouable).map((p) => p.id));
-  const ids = new Set(liste.map((i) => i.compte_id)), vus = new Set();
-  for (const [cid, pid] of Object.entries(attribution)) {
-    if (!ids.has(cid)) throw new ErreurApi("requete_invalide", "attribution : joueur non inscrit");
-    if (typeof pid !== "string" || !jouables.has(pid) || vus.has(pid)) throw new ErreurApi("requete_invalide", `attribution : personnage non jouable ou en double (${pid})`);
-    vus.add(pid);
-  }
+  if (!attribution || typeof attribution !== "object" || Array.isArray(attribution)) throw new ErreurApi("requete_invalide", "attribution : objet { compteId: personnageId }");
 
   const maintenant = Date.now();
-  // Verrou : un seul lancement à la fois (lance_le posé avant l'appel au Durable Object, retiré s'il échoue).
+  // Verrou : lance_le posé avant tout (rejoindre, exclure et changer de pseudo sont alors refusés), retiré en cas d'échec.
+  // La liste des inscrits n'est lue qu'une fois le verrou posé : c'est celle que reçoit le Durable Object.
   const verrou = await env.DB.prepare("UPDATE parties SET lance_le = ?2 WHERE id = ?1 AND etat = 'attente' AND lance_le IS NULL").bind(l.id, maintenant).run();
   if (!verrou.meta?.changes) throw new ErreurApi("partie_lancee", "La partie est déjà lancée");
-  const reglages = lireJson(l.reglages);
-  let prochainTourLe;
+  const liberer = () => env.DB.prepare("UPDATE parties SET lance_le = NULL WHERE id = ?1 AND etat = 'attente' AND lance_le = ?2").bind(l.id, maintenant).run();
+  let liste, prochainTourLe;
   try {
+    liste = await inscrits(env, l.id);
+    const min = Math.max(fiche.joueurs?.min ?? LIMITES.joueursMin, LIMITES.joueursMin);
+    if (liste.length < min) throw new ErreurApi("requete_invalide", `Il faut au moins ${min} joueurs pour lancer`);
+    const sansPseudo = liste.filter((i) => !i.pseudo).length;
+    if (sansPseudo) throw new ErreurApi("requete_invalide", `${sansPseudo} inscrit${sansPseudo > 1 ? "s n'ont" : " n'a"} pas encore de pseudo`);
+    const jouables = new Set((scenario.personnages || []).filter((p) => p.jouable).map((p) => p.id));
+    const ids = new Set(liste.map((i) => i.compte_id)), vus = new Set();
+    for (const [cid, pid] of Object.entries(attribution)) {
+      if (!ids.has(cid)) throw new ErreurApi("requete_invalide", "attribution : joueur non inscrit");
+      if (typeof pid !== "string" || !jouables.has(pid) || vus.has(pid)) throw new ErreurApi("requete_invalide", `attribution : personnage non jouable ou en double (${pid})`);
+      vus.add(pid);
+    }
     const stub = env.PARTIE.get(env.PARTIE.idFromName(l.id));
     ({ prochainTourLe } = await stub.initialiser({
       partie: { id: l.id, titre: l.titre, scenario: l.scenario_id, hoteId: l.hote_id },
       scenario,
       joueurs: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo, ...(attribution[i.compte_id] ? { personnage: attribution[i.compte_id] } : {}) })),
-      reglages,
+      reglages: lireJson(l.reglages),
       maintenant,
     }));
   } catch (e) {
-    await env.DB.prepare("UPDATE parties SET lance_le = NULL WHERE id = ?1 AND etat = 'attente'").bind(l.id).run();
+    await liberer();
     if (e instanceof ErreurApi) throw e;
     console.error("lancement refusé par la partie", l.id, e?.stack || e);
     throw new ErreurApi("erreur_serveur", "La partie n'a pas pu démarrer : réessayez.");
   }
-  await env.DB.prepare("UPDATE parties SET etat = 'en_cours', prochain_tour_le = ?2 WHERE id = ?1").bind(l.id, prochainTourLe ?? null).run();
+  const fait = await env.DB.prepare("UPDATE parties SET etat = 'en_cours', prochain_tour_le = ?2 WHERE id = ?1 AND etat = 'attente'")
+    .bind(l.id, prochainTourLe ?? null).run();
+  if (!fait.meta?.changes) throw new ErreurApi("conflit", "La partie a été arrêtée pendant son lancement");
 
   const envois = Promise.allSettled(liste.filter((i) => i.alerte_email && i.email.includes("@")).map(async (i) => {
     try { await envoyerEmail(env, { a: i.email, ...emailLancement(env, { id: l.id, titre: l.titre, pseudo: i.pseudo }) }); }
@@ -202,7 +223,8 @@ async function detail({ env, compte, params }) {
   return { partie: resumePartie(l), inscrits: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo ?? null, hote: !!i.hote })) };
 }
 
-async function invitation({ env, params }) {
+async function invitation({ request, env, params }) {
+  await limiterInvitations(env, request);
   const l = await env.DB.prepare(
     `SELECT p.id, p.titre, p.etat, h.pseudo AS hote, s.fiche FROM parties p JOIN comptes h ON h.id = p.hote_id
      LEFT JOIN scenarios s ON s.id = p.scenario_id WHERE p.id = ?1`

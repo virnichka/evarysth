@@ -226,3 +226,70 @@ test("administration : arrêter une partie, déposer un scénario, scénarios vi
   assert.equal((await admin.put("/api/admin/scenarios/gateau-bis", s)).corps.scenario.visibilite, "hotes", "visibilité conservée");
   assert.equal((await admin.put("/api/admin/scenarios/gateau-bis?visibilite=tous", s)).statut, 400);
 });
+
+test("course au lancement : pendant l'appel au Durable Object, rejoindre, exclure et changer de pseudo sont refusés", async () => {
+  const { banc, hote } = await banc3();
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  const a = await banc.connecter("a@exemple.test", { pseudo: "A", ip: "203.0.113.60" });
+  const tard = await banc.connecter("tard@exemple.test", { pseudo: "Tard", ip: "203.0.113.61" });
+  await a.post(`/api/parties/${p.id}/rejoindre`);
+  const pendant = {};
+  const vrai = banc.env.PARTIE.get;
+  banc.env.PARTIE.get = (id) => ({
+    initialiser: async (init) => {
+      pendant.rejoindre = await tard.post(`/api/parties/${p.id}/rejoindre`);
+      pendant.exclure = await hote.post(`/api/parties/${p.id}/exclure`, { compteId: a.compte.id });
+      pendant.pseudo = await a.patch("/api/moi", { pseudo: "Autre" });
+      pendant.lancer = await hote.post(`/api/parties/${p.id}/lancer`);
+      return vrai(id).initialiser(init);
+    },
+  });
+  const brevo = fauxBrevo();
+  try {
+    const l = await hote.post(`/api/parties/${p.id}/lancer`);
+    assert.equal(l.statut, 200, JSON.stringify(l.corps));
+  } finally { brevo.restaurer(); }
+  for (const k of ["rejoindre", "exclure", "pseudo", "lancer"]) assert.equal(pendant[k].corps.erreur.code, "partie_lancee", k);
+  assert.deepEqual(banc.env.PARTIE.appels[0].init.joueurs.map((j) => j.pseudo), ["Hôtesse", "A"]);
+  assert.equal(banc.env.PARTIE.appels.length, 1);
+  assert.equal((await a.patch("/api/moi", { pseudo: "Autre" })).statut, 200, "pseudo libre une fois la partie lancée");
+});
+
+test("arrêt par l'admin pendant le lancement : 409, partie arrêtée, aucun e-mail", async () => {
+  const { banc, hote } = await banc3();
+  const admin = await banc.connecter("admin@exemple.test", { role: "admin", ip: "203.0.113.70" });
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  const a = await banc.connecter("a@exemple.test", { pseudo: "A", ip: "203.0.113.71" });
+  await a.post(`/api/parties/${p.id}/rejoindre`);
+  const vrai = banc.env.PARTIE.get;
+  banc.env.PARTIE.get = (id) => ({
+    initialiser: async (init) => {
+      assert.equal((await admin.post(`/api/admin/parties/${p.id}/arreter`)).statut, 200);
+      return vrai(id).initialiser(init);
+    },
+  });
+  const brevo = fauxBrevo();
+  try {
+    const l = await hote.post(`/api/parties/${p.id}/lancer`);
+    assert.equal(l.statut, 409);
+    assert.equal(brevo.emails.length, 0);
+  } finally { brevo.restaurer(); }
+  assert.equal(banc.env.DB.sqlite.prepare("SELECT etat FROM parties").get().etat, "arretee");
+});
+
+test("plafond par IP sur les invitations et les inscriptions ; dernier admin", async () => {
+  const { banc, hote } = await banc3();
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  const curieux = banc.client("198.51.100.77");
+  for (let i = 0; i < 30; i++) assert.notEqual((await curieux.get(`/api/invitations/${i % 2 ? p.id : "ZZZZ"}`)).statut, 429);
+  assert.equal((await curieux.get(`/api/invitations/${p.id}`)).statut, 429);
+  assert.equal((await banc.client("198.51.100.78").get(`/api/invitations/${p.id}`)).statut, 200);
+  banc.env.DB.sqlite.prepare("UPDATE limites SET le = le - 600001").run();
+  assert.equal((await curieux.get(`/api/invitations/${p.id}`)).statut, 200, "fenêtre de 10 minutes");
+
+  const admin = await banc.connecter("admin@exemple.test", { role: "admin", ip: "203.0.113.80" });
+  assert.equal((await admin.del("/api/moi")).statut, 403, "dernier administrateur supprimé");
+  await admin.post("/api/admin/hotes", { email: "second@exemple.test" });
+  banc.env.DB.sqlite.prepare("UPDATE comptes SET role = 'admin' WHERE email = 'second@exemple.test'").run();
+  assert.equal((await admin.del("/api/moi")).statut, 204);
+});

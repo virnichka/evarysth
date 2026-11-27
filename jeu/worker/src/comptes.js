@@ -36,32 +36,41 @@ export async function compteParEmail(env, email, { creer = false, role = "joueur
   return env.DB.prepare("SELECT id, email, pseudo, role, reglages FROM comptes WHERE email = ?1").bind(email).first();
 }
 
-async function plafond(env, sql, cle, max, maintenant) {
-  const { n } = await env.DB.prepare(sql).bind(cle, maintenant - HEURE).first();
-  return n >= max;
+/**
+ * Plafond par IP (table `limites`, clé hachée) : compte et enregistre l'événement en une seule requête.
+ * @returns {Promise<boolean>} true si l'événement est accepté.
+ */
+export async function consommer(env, request, { prefixe, max, fenetreMs }, maintenant = Date.now()) {
+  const cle = await sha256(`${prefixe}:${request.headers.get("cf-connecting-ip") || "inconnue"}`);
+  const [, r] = await env.DB.batch([
+    env.DB.prepare("DELETE FROM limites WHERE le < ?1").bind(maintenant - HEURE),
+    env.DB.prepare("INSERT INTO limites (cle, le) SELECT ?1, ?2 WHERE (SELECT COUNT(*) FROM limites WHERE cle = ?1 AND le >= ?3) < ?4")
+      .bind(cle, maintenant, maintenant - fenetreMs, max),
+  ]);
+  return r.meta.changes === 1;
 }
 
 async function demanderCode({ request, env, corps }) {
   const email = normaliserEmail(corps.email);
   const maintenant = Date.now();
   const ipHash = await sha256(`ip:${request.headers.get("cf-connecting-ip") || "inconnue"}`);
-  await env.DB.batch([
+  const code = codeAleatoire();
+  // Comptage et enregistrement atomiques (une transaction) : l'envoi n'est inscrit que sous les deux plafonds, puis le
+  // code n'est remplacé que si cet envoi l'a été (`changes()` de l'instruction précédente).
+  const res = await env.DB.batch([
     env.DB.prepare("DELETE FROM envois_codes WHERE envoye_le < ?1").bind(maintenant - HEURE),
     env.DB.prepare("DELETE FROM limites WHERE le < ?1").bind(maintenant - HEURE),
     env.DB.prepare("DELETE FROM codes WHERE expire_le < ?1").bind(maintenant),
-  ]);
-  const tropAdresse = await plafond(env, "SELECT COUNT(*) AS n FROM envois_codes WHERE email = ?1 AND envoye_le >= ?2", email, LIMITES.codeEnvoisParHeure, maintenant);
-  const tropIp = await plafond(env, "SELECT COUNT(*) AS n FROM limites WHERE cle = ?1 AND le >= ?2", ipHash, ENVOIS_PAR_IP_ET_HEURE, maintenant);
-  if (tropAdresse || tropIp) throw new ErreurApi("trop_de_demandes", "Trop de codes demandés : réessayez dans une heure.");
-
-  const code = codeAleatoire();
-  await env.DB.batch([
-    env.DB.prepare("INSERT INTO envois_codes (email, envoye_le) VALUES (?1, ?2)").bind(email, maintenant),
-    env.DB.prepare("INSERT INTO limites (cle, le) VALUES (?1, ?2)").bind(ipHash, maintenant),
-    env.DB.prepare(`INSERT INTO codes (email, code_hash, expire_le, essais) VALUES (?1, ?2, ?3, 0)
+    env.DB.prepare(`INSERT INTO limites (cle, le) SELECT ?1, ?2
+      WHERE (SELECT COUNT(*) FROM limites WHERE cle = ?1 AND le >= ?3) < ?4
+        AND (SELECT COUNT(*) FROM envois_codes WHERE email = ?5 AND envoye_le >= ?3) < ?6`)
+      .bind(ipHash, maintenant, maintenant - HEURE, ENVOIS_PAR_IP_ET_HEURE, email, LIMITES.codeEnvoisParHeure),
+    env.DB.prepare("INSERT INTO envois_codes (email, envoye_le) SELECT ?1, ?2 WHERE changes() = 1").bind(email, maintenant),
+    env.DB.prepare(`INSERT INTO codes (email, code_hash, expire_le, essais) SELECT ?1, ?2, ?3, 0 WHERE changes() = 1
       ON CONFLICT (email) DO UPDATE SET code_hash = excluded.code_hash, expire_le = excluded.expire_le, essais = 0`)
       .bind(email, await hacherCode(email, code), maintenant + LIMITES.codeValiditeMin * MINUTE),
   ]);
+  if (res[3].meta.changes !== 1) throw new ErreurApi("trop_de_demandes", "Trop de codes demandés : réessayez dans une heure.");
   await envoyerEmail(env, { a: email, ...emailCode(env, code) });
   return undefined; // 204, que l'adresse ait un compte ou non
 }
@@ -102,15 +111,31 @@ async function modifierMoi({ env, compte, corps }) {
   const champs = [], valeurs = [];
   if (corps.pseudo !== undefined) {
     const pseudo = normaliserPseudo(corps.pseudo);
-    // Unique dans chaque partie non terminée où le joueur est inscrit.
-    const pris = await env.DB.prepare(
-      `SELECT p.titre FROM participations moi JOIN parties p ON p.id = moi.partie_id AND p.etat IN ('attente', 'en_cours')
-       JOIN participations autre ON autre.partie_id = moi.partie_id AND autre.compte_id <> moi.compte_id AND autre.exclu = 0
-       JOIN comptes c ON c.id = autre.compte_id AND c.pseudo = ?2 COLLATE NOCASE
-       WHERE moi.compte_id = ?1 AND moi.exclu = 0 LIMIT 1`
-    ).bind(compte.id, pseudo).first();
-    if (pris) throw new ErreurApi("conflit", `Ce pseudo est déjà pris dans la partie « ${pris.titre} ».`);
-    champs.push("pseudo"); valeurs.push(pseudo);
+    // Unique dans chaque partie non terminée où le joueur est inscrit ; figé pendant un lancement (lance_le posé, état
+    // encore « attente ») pour que la liste lue par `lancer` ne change pas. Contrôle et écriture en une requête.
+    const r = await env.DB.prepare(
+      `UPDATE comptes SET pseudo = ?2 WHERE id = ?1
+       AND NOT EXISTS (SELECT 1 FROM participations moi JOIN parties p ON p.id = moi.partie_id AND p.etat IN ('attente', 'en_cours')
+         JOIN participations autre ON autre.partie_id = moi.partie_id AND autre.compte_id <> moi.compte_id AND autre.exclu = 0
+         JOIN comptes c ON c.id = autre.compte_id AND c.pseudo = ?2 COLLATE NOCASE
+         WHERE moi.compte_id = ?1 AND moi.exclu = 0)
+       AND NOT EXISTS (SELECT 1 FROM participations moi JOIN parties p ON p.id = moi.partie_id
+         WHERE moi.compte_id = ?1 AND moi.exclu = 0 AND p.etat = 'attente' AND p.lance_le IS NOT NULL)`
+    ).bind(compte.id, pseudo).run();
+    if (!r.meta.changes) {
+      const enLancement = await env.DB.prepare(
+        `SELECT 1 AS ok FROM participations moi JOIN parties p ON p.id = moi.partie_id
+         WHERE moi.compte_id = ?1 AND moi.exclu = 0 AND p.etat = 'attente' AND p.lance_le IS NOT NULL`
+      ).bind(compte.id).first();
+      if (enLancement) throw new ErreurApi("partie_lancee", "Une de vos parties démarre : réessayez dans un instant.");
+      const pris = await env.DB.prepare(
+        `SELECT p.titre FROM participations moi JOIN parties p ON p.id = moi.partie_id AND p.etat IN ('attente', 'en_cours')
+         JOIN participations autre ON autre.partie_id = moi.partie_id AND autre.compte_id <> moi.compte_id AND autre.exclu = 0
+         JOIN comptes c ON c.id = autre.compte_id AND c.pseudo = ?2 COLLATE NOCASE
+         WHERE moi.compte_id = ?1 AND moi.exclu = 0 LIMIT 1`
+      ).bind(compte.id, pseudo).first();
+      throw new ErreurApi("conflit", pris ? `Ce pseudo est déjà pris dans la partie « ${pris.titre} ».` : "Pseudo non enregistré : réessayez.");
+    }
   }
   if (corps.reglages !== undefined) {
     const r = corps.reglages;
@@ -132,6 +157,10 @@ async function modifierMoi({ env, compte, corps }) {
  */
 async function supprimerMoi({ env, compte }) {
   const id = compte.id;
+  if (compte.role === "admin") {
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM comptes WHERE role = 'admin'").first();
+    if (n <= 1) throw new ErreurApi("interdit", "Dernier administrateur : désignez-en un autre avant de supprimer ce compte.");
+  }
   await env.DB.batch([
     env.DB.prepare("DELETE FROM sessions WHERE compte_id = ?1").bind(id),
     env.DB.prepare("DELETE FROM codes WHERE email = ?1").bind(compte.email),
