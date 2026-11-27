@@ -16,7 +16,7 @@ export async function piece(ctx) {
   const { theme } = d;
   const id = ctx.params.id;
 
-  const rendre = (vue, { indice, texte, choisi } = {}) => {
+  const rendre = (vue, { trouves = [], texte, choisi } = {}) => {
     const lieu = vue.plan.lieux.find((l) => l.id === vue.moi.lieu);
     const corps = cadre(ctx, vue, { onglet: "plan", titre: lieu?.nom });
     const n = vue.moi.actionsRestantes;
@@ -44,8 +44,9 @@ export async function piece(ctx) {
         const [r] = await Promise.all([post(`/api/parties/${id}/actions`, { type: "fouiller", element: e.id }), attendre]);
         memoriserVue(r.vue);
         eteindre();
-        rendre(r.vue, { indice: r.resultat?.indice, texte: r.resultat?.texte || r.resultat?.message, choisi: e.id });
-        if (r.resultat?.indice) annonce(`Indice trouvé : ${r.resultat.indice.nom}`);
+        const trouves = r.resultat?.indices || (r.resultat?.indice ? [r.resultat.indice] : []);
+        rendre(r.vue, { trouves, texte: r.resultat?.texte, choisi: e.id });
+        if (trouves.length) annonce(trouves.length > 1 ? `${trouves.length} indices trouvés.` : `Indice trouvé : ${trouves[0].nom}`);
       } catch (x) { eteindre(); btn.disabled = false; annonce(texteErreur(x), "erreur"); }
     };
 
@@ -55,14 +56,14 @@ export async function piece(ctx) {
       h("div", { class: "piece-entete" }, lien(`/partie/${id}/plan`, { class: "btn discret petit" }, icone("retour"), "Plan"),
         h("span", { class: "doux petit" }, lieu?.elements?.length ? "Touchez un meuble pour le fouiller." : "")),
       scene,
-      indice ? carteIndice(indice, { deplie: true }) : texte ? h("p", { class: "carte resultat", role: "status" }, texte) : null,
+      trouves.length ? trouves.map((i) => carteIndice(i, { deplie: true })) : texte ? h("p", { class: "carte resultat recit", role: "status" }, texte) : null,
       panneau,
       presents.length ? h("section", { class: "carte" }, h("h3", {}, "Ici avec vous"),
         h("ul", { class: "presents" }, presents.map((p) => h("li", {}, theme.portrait(dist.get(p.id) || p, { taille: 40 }),
           h("div", { class: "qui" }, h("b", {}, p.nom), h("span", {}, p.joueur ? `joué par ${p.joueur.pseudo}` : "personnage de l'IA")),
           lien(p.joueur ? `/partie/${id}/messages/${encodeURIComponent(p.joueur.compteId)}` : `/partie/${id}/plan`, { class: "btn discret petit" }, p.joueur ? "Écrire" : "Interroger depuis le plan"))))) : null);
     const e = choisi && lieu?.elements?.find((x) => x.id === choisi);
-    if (e && !indice && !texte) choisir(e);
+    if (e && !trouves.length && !texte) choisir(e);
   };
   rendre(d.vue);
 }

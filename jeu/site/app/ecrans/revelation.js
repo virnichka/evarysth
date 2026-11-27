@@ -21,7 +21,9 @@ export async function revelation(ctx) {
   const dist = distribution(vue);
   const nom = (pid) => dist.get(pid)?.nom || pid || "—";
   const pseudo = (cid) => r.votes?.find((v) => v.compteId === cid)?.pseudo || [...dist.values()].find((p) => p.joueur?.compteId === cid)?.joueur?.pseudo || (cid === vue.moi.compteId ? vue.moi.pseudo : "?");
-  const coupable = dist.get(r.coupable) || { id: r.coupable, nom: nom(r.coupable) };
+  const c = typeof r.coupable === "object" && r.coupable ? r.coupable : { id: r.coupable };
+  const coupable = { ...(dist.get(c.id) || { id: c.id }), nom: c.nom || nom(c.id) };
+  if (!coupable.joueur && c.compteId) coupable.joueur = { compteId: c.compteId, pseudo: pseudo(c.compteId) };
 
   // Chronologie rejouée : à l'étape k, chaque personnage est dans le dernier lieu cité jusqu'à k.
   const chrono = r.chronologie || [];
@@ -36,7 +38,7 @@ export async function revelation(ctx) {
     const pions = [...lieux].map(([pid, lieu]) => ({ ...(dist.get(pid) || { id: pid, nom: nom(pid) }), lieu, joueur: dist.get(pid)?.joueur || null, moi: pid === chrono[k].personnage }));
     const plan = { ...vue.plan, lieux: vue.plan.lieux.map((l) => ({ ...l, explore: true, verrouille: false })) };
     vider(zonePlan).append(theme.dessinerPlan(plan, { pions, ici: chrono[k].lieu, ambiance: "nuit", cle: `revelation-${id}`, etiquette: `Plan à ${chrono[k].heure} : ${chrono[k].fait}` }));
-    legende.textContent = `${chrono[k].heure} — ${chrono[k].fait}`;
+    legende.textContent = `${chrono[k].heure}${chrono[k].nomLieu ? `, ${chrono[k].nomLieu}` : ""} — ${chrono[k].fait}`;
     boutons.forEach((b, i) => b.setAttribute("aria-pressed", String(i === k)));
   };
   const lecture = h("button", { type: "button", class: "btn discret petit" }, "Lecture");
@@ -54,7 +56,9 @@ export async function revelation(ctx) {
     h("section", { class: "carte verdict" },
       h("p", { class: "doux", style: { margin: 0, textTransform: "uppercase", letterSpacing: ".12em", fontSize: ".75rem" } }, "Le coupable était"),
       theme.portrait(coupable, { taille: 96, etiquette: `Portrait de ${coupable.nom}` }),
-      h("h2", {}, coupable.nom), coupable.joueur ? h("p", { class: "doux" }, `joué par ${coupable.joueur.pseudo}`) : null),
+      h("h2", {}, coupable.nom), coupable.joueur ? h("p", { class: "doux" }, `joué par ${coupable.joueur.pseudo}`) : null,
+      c.mobile ? h("p", { class: "recit", style: { textAlign: "left" } }, h("b", {}, "Mobile : "), c.mobile) : null,
+      c.modeOperatoire ? h("p", { class: "recit", style: { textAlign: "left", margin: 0 } }, h("b", {}, "Comment : "), c.modeOperatoire) : null),
     r.commentaire ? h("section", { class: "carte parchemin" }, h("p", { class: "origine petit", style: { margin: "6px 0 4px", textTransform: "uppercase", letterSpacing: ".1em", opacity: ".7" } }, "Le maître du jeu"), h("p", { class: "recit", style: { margin: 0 } }, r.commentaire)) : null,
     h("section", { class: "carte" }, h("h2", { style: { marginTop: 0 } }, "Les votes"),
       h("table", { class: "tableau" }, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Joueur"), h("th", { scope: "col" }, "Accusé"), h("th", { scope: "col" }, "Note"))),
@@ -71,7 +75,7 @@ export async function revelation(ctx) {
         h("tbody", {}, (r.votes || r.scores).map((x) => {
           const cid = x.compteId, s = r.scores?.find((y) => y.compteId === cid), rc = r.recaps?.find((y) => y.compteId === cid);
           return h("tr", {}, h("td", {}, h("b", {}, pseudo(cid)), titreDe(cid).length ? h("span", { class: "doux petit", style: { display: "block" } }, titreDe(cid).join(", ")) : null),
-            h("td", {}, s ? String(s.total) : "—"), h("td", {}, rc ? String(rc.actions) : "—"), h("td", {}, rc ? String(rc.indices) : "—"),
+            h("td", {}, s ? String(s.total) : "—"), h("td", {}, rc ? String(rc.actions?.length ?? rc.actions) : "—"), h("td", {}, rc ? String(rc.indices?.length ?? rc.indices) : "—"),
             h("td", {}, rc?.echanges?.length ? rc.echanges.map(pseudo).join(", ") : "—"));
         })))) : null);
   if (chrono.length) etape(0);

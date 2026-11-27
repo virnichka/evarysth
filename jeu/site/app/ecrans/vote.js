@@ -13,6 +13,7 @@ export async function vote(ctx) {
   const rendre = (vue) => {
     const corps = cadre(ctx, vue, { onglet: null, titre: "Le vote" });
     const v = vue.vote || {};
+    if (vue.partie.phase === "cloture") { corps.append(h("p", { class: "carte" }, "Les votes sont clos : le maître du jeu prépare la révélation. Revenez dans quelques minutes.")); return; }
     if (vue.partie.phase === "revelation") { corps.append(h("p", { class: "carte" }, "Le vote est clos. ", lien(`/partie/${id}/revelation`, {}, "Découvrir la vérité"), ".")); return; }
     if (!v.ouvert) { corps.append(h("section", { class: "carte" }, h("h2", { style: { marginTop: 0 } }, "Le vote n'est pas encore ouvert"), h("p", { class: "doux", style: { margin: 0 } }, `Il ouvre au dernier tour (tour ${vue.partie.nbTours}). Continuez l'enquête !`))); return; }
     const candidats = [...distribution(vue).values()].filter((p) => p.id !== vue.moi.personnage?.id);

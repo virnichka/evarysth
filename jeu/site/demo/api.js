@@ -80,7 +80,7 @@ function nouveauJeu(partie, joueurs, maintenant) {
   return {
     tour: 1, nbTours, phase: "jeu", prochainTourLe: prochainSoir(maintenant, partie.reglages.heureRecit),
     joueurs, ia, actions: LIMITES.actionsParTour, lieu: "hall", explores: ["hall"], fouilles: [], indices: [{ ...DEPART, origine: "depart", tour: 1, de: null }],
-    interrogatoire: null, special: false, vus: {}, messages: [], votes: {}, voteLimite: null, journal: [recit(1, joueurs)], alertes: { email: true },
+    interrogatoire: null, special: 1, vus: {}, messages: [], votes: {}, voteLimite: null, journal: [recit(1, joueurs)], alertes: { email: true },
   };
 }
 
@@ -131,12 +131,13 @@ function etatInitial(maintenant) {
 }
 
 function avancerJeu(j) {
-  if (j.phase === "vote") { j.phase = "revelation"; return; }
+  if (j.phase === "vote") { j.phase = "cloture"; j.voteLimite = null; return; }
+  if (j.phase === "cloture") { j.phase = "revelation"; return; }
   if (j.phase === "revelation") return;
   j.tour += 1;
   j.actions = LIMITES.actionsParTour;
   j.interrogatoire = null;
-  j.special = false;
+  j.special = 1;
   j.prochainTourLe += 24 * 3600e3;
   j.journal.push(recit(j.tour, j.joueurs));
   if (j.tour >= j.nbTours) { j.phase = "vote"; j.voteLimite = j.prochainTourLe; }
@@ -168,7 +169,7 @@ function vueJoueur(p) {
         id: fiche.id, nom: fiche.nom, presentation: fiche.presentation, role: "suspect",
         sait: ["Vous avez entendu une dispute dans le bureau vers 22 h.", "Votre oncle vous avait prêté de l'argent, que vous n'avez jamais rendu."],
         objectifSecret: "Que personne n'apprenne votre dette avant le vote.",
-        actionSpeciale: { nom: "Écouter aux portes", aide: "Une fois par tour, sans dépenser d'action : apprenez qui se trouve dans une pièce voisine.", utilisee: j.special },
+        actionSpeciale: { id: "ecouter", nom: "Écouter aux portes", description: "Choisissez une pièce voisine : vous apprenez qui s'y trouve (1 action, une fois par tour).", usagesRestants: j.special },
       },
       interrogatoire: j.interrogatoire,
     },
@@ -177,7 +178,7 @@ function vueJoueur(p) {
       lieux: DECOR.lieux.map((l) => {
         const explore = j.explores.includes(l.id);
         const v = { id: l.id, nom: l.nom, plan: l.plan, liaisons: l.liaisons, explore, verrouille: verrouille(l.id) };
-        if (explore) v.elements = l.elements.map((e) => ({ id: e.id, nom: e.nom, type: e.type, zone: e.zone, fouille: j.fouilles.includes(e.id) }));
+        v.elements = explore ? l.elements.map((e) => ({ id: e.id, nom: e.nom, type: e.type, zone: e.zone, fouille: j.fouilles.includes(e.id) })) : [];
         return v;
       }),
     },
@@ -209,15 +210,15 @@ function accessible(j, depart, cible) {
 function agir(p, corps) {
   const j = p.jeu;
   if (j.phase !== "jeu") refus("action_impossible", "Le temps de l'enquête est passé : place au vote.");
-  if (corps.type === "special") {
-    if (j.special) refus("action_impossible", "Vous avez déjà écouté aux portes ce tour-ci.");
-    const l = lieu(corps.cible || "");
-    if (!l || !lieu(j.lieu).liaisons.includes(l.id)) refus("requete_invalide", "Choisissez une pièce voisine.");
-    j.special = true;
-    const ici = DECOR.personnages.filter((c) => position(j, c.id) === l.id && c.id !== "heloise").map((c) => c.nom);
-    return { texte: ici.length ? `Derrière la porte (${l.nom}), vous reconnaissez la voix de ${ici.join(" et de ")}.` : `Aucun bruit dans la pièce : ${l.nom}.` };
-  }
   if (j.actions < 1) refus("plus_d_actions", "Vous n'avez plus d'action ce tour-ci. L'histoire avance au prochain tour.");
+  if (corps.type === "special") {
+    if (j.special < 1) refus("action_impossible", "Action spéciale déjà utilisée.");
+    const l = lieu(corps.cible || "");
+    j.special -= 1; j.actions -= 1;
+    if (!l) return { type: "special", action: "ecouter", cible: corps.cible ?? null, texte: corps.cible && perso(corps.cible) ? `Vous suivez ${perso(corps.cible).nom} des yeux : rien ne lui échappe, et rien ne vous échappe.` : "Vous tendez l'oreille : seule l'horloge du hall rompt le silence." };
+    const ici = DECOR.personnages.filter((c) => position(j, c.id) === l.id && c.id !== "heloise").map((c) => c.nom);
+    return { type: "special", action: "ecouter", cible: l.id, texte: ici.length ? `Derrière la porte (${l.nom}), vous reconnaissez la voix de ${ici.join(" et de ")}.` : `Aucun bruit dans la pièce : ${l.nom}.` };
+  }
   if (corps.type === "deplacer") {
     const l = lieu(corps.lieu || "");
     if (!l) refus("requete_invalide", "Pièce inconnue.");
@@ -226,7 +227,7 @@ function agir(p, corps) {
     if (!accessible(j, j.lieu, l.id)) refus("action_impossible", "Impossible d'y aller d'ici : une porte fermée barre le chemin.");
     j.lieu = l.id; j.actions -= 1; j.interrogatoire = null;
     if (!j.explores.includes(l.id)) j.explores.push(l.id);
-    return { lieu: l.id };
+    return { type: "deplacer", lieu: l.id, deverrouille: [], texte: `Vous entrez dans la pièce « ${l.nom} ».` };
   }
   if (corps.type === "fouiller") {
     const e = lieu(j.lieu).elements.find((x) => x.id === corps.element);
@@ -237,9 +238,9 @@ function agir(p, corps) {
     if (ind && !j.indices.some((i) => i.id === ind.id)) {
       const indice = { ...ind, origine: "fouille", tour: j.tour, de: null };
       j.indices.push(indice);
-      return { indice };
+      return { type: "fouiller", element: e.id, indices: [{ id: indice.id, nom: indice.nom, texte: indice.texte }], texte: `Vous trouvez : ${indice.nom}.` };
     }
-    return { texte: VIDE };
+    return { type: "fouiller", element: e.id, indices: [], texte: VIDE };
   }
   if (corps.type === "interroger") {
     const c = perso(corps.personnage || "");
@@ -248,7 +249,7 @@ function agir(p, corps) {
     if (position(j, c.id) !== j.lieu) refus("action_impossible", `${c.nom} n'est pas dans cette pièce.`);
     j.actions -= 1;
     j.interrogatoire = { personnage: c.id, questionsRestantes: LIMITES.questionsParInterrogatoire };
-    return { texte: REPLIQUES[c.id]?.accueil || `${c.nom} vous regarde, méfiant.` };
+    return { type: "interroger", personnage: c.id, questionsRestantes: LIMITES.questionsParInterrogatoire, texte: REPLIQUES[c.id]?.accueil || `${c.nom} vous écoute.` };
   }
   refus("requete_invalide", "Action inconnue.");
 }
@@ -285,16 +286,16 @@ function revelation(p) {
   const j = p.jeu;
   const nomDe = (id) => perso(id)?.nom || id;
   return {
-    coupable: COUPABLE_DEMO,
+    coupable: { id: COUPABLE_DEMO, nom: nomDe(COUPABLE_DEMO), compteId: j.joueurs.find((x) => x.personnage === COUPABLE_DEMO)?.compteId || null, mobile: "Garder la fortune du manoir avant que le testament ne change (inventé pour la démonstration).", modeOperatoire: "Une seconde clé, un testament échangé, une sortie par la serre (inventé)." },
     votes: j.joueurs.map((x) => {
       const v = j.votes[x.compteId];
       return { compteId: x.compteId, pseudo: pseudo(x.compteId), coupable: v?.coupable || null, justification: v?.justification || "", juste: v?.coupable === COUPABLE_DEMO, note: v ? (v.coupable === COUPABLE_DEMO ? 4 : 1) : 0 };
     }),
     commentaire: `Mesdames, messieurs, c'était ${nomDe(COUPABLE_DEMO)}. Ceux qui ont suivi la partition jusqu'à la serre tenaient le bon fil ; les autres ont été bien aidés par quelques fausses pistes. (Démonstration : ce dénouement est inventé.)`,
-    chronologie: CHRONO_DEMO,
-    recaps: j.joueurs.map((x, i) => ({ compteId: x.compteId, actions: 7 + i, indices: 3 - (i % 2), echanges: j.joueurs.filter((y) => y.compteId !== x.compteId).slice(0, 1).map((y) => y.compteId) })),
-    titres: [{ id: "limier", nom: "Fin limier", compteId: MOI }, { id: "menteur", nom: "Meilleur menteur", compteId: j.joueurs[2]?.compteId || j.joueurs[0].compteId }, { id: "fausse-piste", nom: "Plus belle fausse piste", compteId: j.joueurs[0].compteId }],
-    scores: j.joueurs.map((x) => ({ compteId: x.compteId, total: j.votes[x.compteId]?.coupable === COUPABLE_DEMO ? 12 : 4, detail: { coupable: j.votes[x.compteId]?.coupable === COUPABLE_DEMO ? 6 : 0, justification: 3, objectif: 3 } })),
+    chronologie: CHRONO_DEMO.map((c) => ({ ...c, nomLieu: lieu(c.lieu)?.nom })),
+    recaps: j.joueurs.map((x, i) => ({ compteId: x.compteId, pseudo: pseudo(x.compteId), personnage: x.personnage, actions: Array.from({ length: 6 + i }, (_, k) => ({ tour: 1 + (k % j.nbTours), type: ["deplacer", "fouiller", "interroger"][k % 3], cible: null })), indices: [{ id: "invitation", nom: DEPART.nom }], echanges: j.joueurs.filter((y) => y.compteId !== x.compteId).slice(0, 1).map((y) => y.compteId) })),
+    titres: [{ id: "fin-limier", nom: "Fin limier", compteId: MOI }, { id: "meilleur-menteur", nom: "Meilleur menteur", compteId: j.joueurs[2]?.compteId || j.joueurs[0].compteId }, { id: "fausse-piste", nom: "Plus belle fausse piste", compteId: j.joueurs[0].compteId }],
+    scores: j.joueurs.map((x) => { const bon = j.votes[x.compteId]?.coupable === COUPABLE_DEMO; return { compteId: x.compteId, total: bon ? 12 : 4, detail: { bonCoupable: bon ? 6 : 0, justification: 3, objectif: 1, trompes: 0 } }; }),
   };
 }
 
@@ -388,7 +389,7 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
       if (texte.length > LIMITES.messageMax) refus("requete_invalide", `Message trop long (${LIMITES.messageMax} caractères au plus).`);
       if (!j.joueurs.some((x) => x.compteId === c.a && c.a !== MOI)) refus("requete_invalide", "Destinataire inconnu.");
       const now = horloge();
-      const message = { id: `m${etat.suivant++}`, de: MOI, a: c.a, texte, le: now, lu: true };
+      const message = { id: `m${etat.suivant++}`, de: MOI, a: c.a, texte, le: now, tour: j.tour, lu: true };
       j.messages.push(message);
       const auto = MESSAGES_AUTO[c.a];
       if (auto) j.messages.push({ id: `m${etat.suivant++}`, de: c.a, a: MOI, texte: auto[j.messages.length % auto.length], le: now + 2500, lu: false });
@@ -416,10 +417,10 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
       if (!/^[^@\s]+@[^@\s]+$/.test(c.email || "")) refus("requete_invalide", "Adresse e-mail invalide.");
       const h = { id: `c_${etat.suivant++}`, email: c.email, pseudo: c.email.split("@")[0], role: "hote" };
       etat.hotes.push(h);
-      return { compte: h };
+      return { hote: h };
     }, "admin"],
     ["DELETE", "/api/admin/hotes/:compte", (c, { compte }) => { etat.hotes = etat.hotes.filter((h) => h.id !== compte); }, "admin"],
-    ["POST", "/api/admin/parties/:id/arreter", (c, { id }) => { const p = etat.parties[id]; if (!p) refus("introuvable", "Partie inconnue."); p.etat = "arretee"; }, "admin"],
+    ["POST", "/api/admin/parties/:id/arreter", (c, { id }) => { const p = etat.parties[id]; if (!p) refus("introuvable", "Partie inconnue."); p.etat = "arretee"; return { partie: resume(p) }; }, "admin"],
     ["GET", "/api/admin/ia", () => ({ jour: new Date(horloge()).toISOString().slice(0, 10), appels: 42, coutEstime: 0.07, plafonds: { appelsParJour: 2000, appelsParPartie: 400 }, parFournisseur: { "workers-ai": { appels: 40, coutEstime: 0 }, secours: { appels: 2, coutEstime: 0 } } }), "admin"],
     // Propre à la démonstration : fait avancer l'horloge d'une partie d'un tour.
     ["POST", "/api/demo/parties/:id/avancer", (c, { p }) => { if (p.jeu) { avancerJeu(p.jeu); if (p.jeu.phase === "revelation") p.etat = "finie"; } }, "jeu"],

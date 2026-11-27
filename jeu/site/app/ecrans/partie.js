@@ -60,12 +60,13 @@ export function cadre(ctx, vue, { onglet, titre, large = false } = {}) {
   const id = p.id;
   const n = vue.moi?.actionsRestantes ?? 0;
   const sous = p.phase === "vote" ? `Dernier tour · vote${vue.vote?.limite ? `, clôture ${quandCourt(vue.vote.limite)}` : ""}`
-    : p.phase === "revelation" ? "La vérité est connue" : `Tour ${p.tour}/${p.nbTours}${p.prochainTourLe ? ` · suite ${quandCourt(p.prochainTourLe)}` : ""}`;
+    : p.phase === "cloture" ? "Votes clos · la vérité s'écrit" : p.phase === "revelation" ? "La vérité est connue" : `Tour ${p.tour}/${p.nbTours}${p.prochainTourLe ? ` · suite ${quandCourt(p.prochainTourLe)}` : ""}`;
   const badge = (x) => (x ? h("span", { class: "badge", "aria-label": `${x} non lu${x > 1 ? "s" : ""}` }, String(x)) : null);
   const corps = h("main", { class: ["jeu-corps", large && "large"], id: "contenu" });
   const bandeau = p.phase === "vote" && onglet !== "vote"
     ? h("div", { class: "bandeau", role: "status" }, h("span", {}, vue.vote?.monVote ? "Votre vote est enregistré (modifiable)." : "Le vote est ouvert : qui a fait le coup ?"), lien(`/partie/${id}/vote`, {}, vue.vote?.monVote ? "Revoir" : "Voter"))
-    : p.phase === "revelation" ? h("div", { class: "bandeau", role: "status" }, h("span", {}, "La révélation est ouverte."), lien(`/partie/${id}/revelation`, {}, "Découvrir")) : null;
+    : p.phase === "revelation" ? h("div", { class: "bandeau", role: "status" }, h("span", {}, "La révélation est ouverte."), lien(`/partie/${id}/revelation`, {}, "Découvrir"))
+      : p.phase === "cloture" ? h("div", { class: "bandeau", role: "status" }, h("span", {}, "Les votes sont clos : le maître du jeu prépare la révélation.")) : null;
   vider(ctx.racine).append(h("div", { class: "jeu" },
     h("header", { class: "jeu-haut" }, h("div", { class: "jeu-haut-int" },
       lien("/", { class: "icone-btn", "aria-label": "Mes parties" }, icone("maison")),

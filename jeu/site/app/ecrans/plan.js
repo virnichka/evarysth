@@ -22,7 +22,7 @@ export async function plan(ctx) {
     const { vue, resultat } = await post(`/api/parties/${id}/actions`, { type: "deplacer", lieu: l.id });
     memoriserVue(vue);
     rendre(vue);
-    annonce(`Vous voici : ${vue.plan.lieux.find((x) => x.id === (resultat?.lieu || l.id))?.nom || l.nom}.`);
+    annonce(resultat?.texte || `Vous voici : ${l.nom}.`);
   };
 
   const proposer = (vue, l) => {
