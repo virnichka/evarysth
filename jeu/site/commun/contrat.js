@@ -98,6 +98,7 @@ export const ROUTES = Object.freeze([
   { m: "GET", p: "/api/invitations/:code", acces: "aucun", lot: "A" },
   { m: "GET", p: "/api/parties/:id", acces: "compte", lot: "A" },
   { m: "POST", p: "/api/parties/:id/rejoindre", acces: "compte", lot: "A" },
+  { m: "PUT", p: "/api/parties/:id/identite", acces: "compte", lot: "A" },
   { m: "POST", p: "/api/parties/:id/exclure", acces: "hote", lot: "A" },
   { m: "POST", p: "/api/parties/:id/lancer", acces: "hote", lot: "A" },
   { m: "GET", p: "/api/admin/hotes", acces: "admin", lot: "A" },

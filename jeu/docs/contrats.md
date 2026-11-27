@@ -62,7 +62,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
 | `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits, un inscrit sans pseudo, ou sans identité quand `fiche.identites` |
 
-`resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
+`resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe?, identites? }` (`identites: true` si le scénario demande l'identité des joueurs).
 `id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>` (casse indifférente).
 Pendant un lancement (verrou `lance_le` posé, état encore `attente`), rejoindre, exclure et changer de pseudo répondent
 409 `partie_lancee` ; un arrêt par l'admin pendant le lancement fait répondre 409 `conflit` à `lancer`.

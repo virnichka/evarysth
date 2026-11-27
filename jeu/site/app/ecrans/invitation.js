@@ -4,6 +4,7 @@ import { get, post } from "../api.js";
 import { chargement, blocErreur, lien, bouton, annonce } from "../ui.js";
 import { blason } from "./connexion.js";
 import { lienInvitation, copierLien } from "./attente.js";
+import { demanderIdentite } from "./identite.js";
 
 export async function invitation(ctx) {
   const code = ctx.params.code.toUpperCase();
@@ -24,7 +25,10 @@ export async function invitation(ctx) {
   const ouverte = inv.etat === "attente";
   const rejoindre = async () => {
     if (!ctx.compte) return ctx.aller(`/connexion?suite=${encodeURIComponent(`/p/${code}?rejoindre`)}`);
-    await post(`/api/parties/${code}/rejoindre`);
+    if (inv.identites) {
+      const ok = await demanderIdentite({ initiale: ctx.compte.reglages?.identite, envoyer: (identite) => post(`/api/parties/${code}/rejoindre`, { identite }) });
+      if (!ok) return;
+    } else await post(`/api/parties/${code}/rejoindre`);
     annonce("Vous voici inscrit. Bienvenue au manoir !");
     ctx.aller(`/partie/${code}/attente`, { remplacer: true });
   };

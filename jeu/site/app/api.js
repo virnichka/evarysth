@@ -44,4 +44,5 @@ export async function api(methode, chemin, corps) {
 export const get = (c) => api("GET", c);
 export const post = (c, corps = {}) => api("POST", c, corps);
 export const patch = (c, corps) => api("PATCH", c, corps);
+export const put = (c, corps) => api("PUT", c, corps);
 export const del = (c) => api("DELETE", c);

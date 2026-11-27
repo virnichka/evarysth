@@ -40,7 +40,7 @@ test("parcours complet : création, invitation, rejoindre, lancer", async () => 
     // Invitation publique : sans connexion, sans données personnelles hormis les pseudos.
     const inv = await banc.client().get(`/api/invitations/${p.id.toLowerCase()}`);
     assert.equal(inv.statut, 200);
-    assert.deepEqual(inv.corps, { titre: "Le gâteau disparu", accroche: exemple().fiche.accroche, hote: "Hôtesse", inscrits: ["Hôtesse"], etat: "attente" });
+    assert.deepEqual(inv.corps, { titre: "Le gâteau disparu", accroche: exemple().fiche.accroche, hote: "Hôtesse", inscrits: ["Hôtesse"], etat: "attente", identites: false });
     assert.ok(!JSON.stringify(inv.corps).includes("@"));
     assert.equal((await banc.client().get("/api/invitations/ZZZZ")).statut, 404);
 
@@ -57,8 +57,8 @@ test("parcours complet : création, invitation, rejoindre, lancer", async () => 
 
     const det = await ami.get(`/api/parties/${p.id}`);
     assert.deepEqual(det.corps.inscrits, [
-      { compteId: hote.compte.id, pseudo: "Hôtesse", hote: true },
-      { compteId: ami.compte.id, pseudo: "Albert", hote: false },
+      { compteId: hote.compte.id, pseudo: "Hôtesse", hote: true, identite: null },
+      { compteId: ami.compte.id, pseudo: "Albert", hote: false, identite: null },
     ]);
     assert.deepEqual((await ami.get("/api/parties")).corps.parties.map((x) => x.id), [p.id]);
 
@@ -159,6 +159,31 @@ test("lancement : attribution des personnages, échec du Durable Object sans eff
     assert.equal(l.statut, 200);
     assert.deepEqual(banc.env.PARTIE.appels[0].init.joueurs[1], { compteId: a.compte.id, pseudo: "A", personnage: jouables[0] });
   } finally { brevo.restaurer(); }
+});
+
+test("identités : saisie en rejoignant ou dans la salle d'attente, doublon refusé, requise au lancement, transmise à la partie", async () => {
+  const banc = creerBanc();
+  await banc.scenario({ ...exemple(), fiche: { ...exemple().fiche, identites: true } });
+  const hote = await banc.connecter("hote@exemple.test", { role: "hote", pseudo: "Hôtesse" });
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  assert.equal(p.identites, true);
+  assert.equal((await banc.client("203.0.113.41").get(`/api/invitations/${p.id}`)).corps.identites, true);
+  const a = await banc.connecter("a@exemple.test", { pseudo: "A", ip: "203.0.113.40" });
+  const paul = { prenom: "  Paul ", nom: "Martin", genre: "m" };
+  assert.equal((await a.post(`/api/parties/${p.id}/rejoindre`, { identite: { prenom: "", genre: "m" } })).statut, 400);
+  assert.equal((await a.post(`/api/parties/${p.id}/rejoindre`, { identite: { prenom: "Paul", genre: "x" } })).statut, 400);
+  assert.equal((await a.post(`/api/parties/${p.id}/rejoindre`, { identite: paul })).statut, 200);
+  assert.equal((await hote.post(`/api/parties/${p.id}/lancer`)).statut, 400, "l'hôte n'a pas d'identité");
+  assert.equal((await hote.put(`/api/parties/${p.id}/identite`, { identite: { prenom: "paul", nom: "MARTIN", genre: "m" } })).statut, 409, "même prénom et nom");
+  const r = await hote.put(`/api/parties/${p.id}/identite`, { identite: { prenom: "Claire", genre: "f" } });
+  assert.deepEqual(r.corps, { identite: { prenom: "Claire", nom: "", genre: "f" } });
+  const d = (await a.get(`/api/parties/${p.id}`)).corps.inscrits;
+  assert.deepEqual(d.map((i) => i.identite), [{ prenom: "Claire", nom: "", genre: "f" }, { prenom: "Paul", nom: "Martin", genre: "m" }]);
+  assert.deepEqual((await a.get("/api/moi")).corps.compte.reglages.identite, { prenom: "Paul", nom: "Martin", genre: "m" }, "retenue pour la suivante");
+  const brevo = fauxBrevo();
+  try { assert.equal((await hote.post(`/api/parties/${p.id}/lancer`)).statut, 200); } finally { brevo.restaurer(); }
+  assert.deepEqual(banc.env.PARTIE.appels[0].init.joueurs.map((j) => j.identite?.prenom), ["Claire", "Paul"]);
+  assert.equal((await a.put(`/api/parties/${p.id}/identite`, { identite: paul })).corps.erreur.code, "partie_lancee");
 });
 
 test("suppression du compte : parties non lancées quittées, « Joueur parti » dans les parties lancées", async () => {
