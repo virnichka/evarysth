@@ -103,6 +103,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
                          "elements": [ { "id": "hall-console", "nom": "Console", "type": "console", "zone": { "x": 40, "y": 15, "l": 30, "h": 18 }, "fouille": false } ] } ] },
   "presents": [ { "id": "albert", "nom": "Albert", "lieu": "hall", "joueur": null },
                 { "id": "edmond", "nom": "Edmond Varenne", "lieu": "salon", "joueur": { "compteId": "c_…", "pseudo": "Marc" } } ],
+  "personnages": [ { "id": "albert", "nom": "Albert", "presentation": "…", "portrait": { "teinte": "#5b5f66", "traits": "…" },
+                     "joueur": null } ],
   "indices": [ { "id": "lettre-brulee", "nom": "Lettre à moitié brûlée", "texte": "…", "origine": "fouille", "tour": 1, "de": null } ],
   "messagesNonLus": 1,
   "journal": { "dernierTour": 1, "nonLu": true },
@@ -111,7 +113,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
 ```
 
 Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'IA n'est visible que dans la pièce du joueur
-(ou à sa dernière position vue) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
+(ou à sa dernière position vue) ; `personnages` est la distribution publique du décor (tous les personnages, sans
+position : portraits, liste du vote) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
 falsifié a la même forme qu'un vrai.
 
 `revelation` = `{ coupable, votes: [ { compteId, pseudo, coupable, justification, juste, note } ], commentaire,
