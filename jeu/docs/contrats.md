@@ -146,8 +146,12 @@ justification de 0 à 5 par `ia.juger`).
 
 ### Alertes et journal (lot F)
 
-`GET /api/parties/:id/journal` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (récits de ce joueur) ;
-`PATCH /api/parties/:id/alertes` `{ email?, notif? }` ; `GET /api/desinscription?jeton=…` (lien signé de chaque e-mail).
+`GET /api/parties/:id/journal` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ], alertes: { email, notif } }`
+(récits de ce joueur, réglage de ses alertes pour cette partie ; inscrits seulement) ;
+`PATCH /api/parties/:id/alertes` `{ email?, notif? }` (booléens) → `{ alertes: { email, notif } }` ;
+`GET /api/desinscription?jeton=…` (lien de chaque e-mail, jeton `<partie>.<compte>.<HMAC-SHA256>`) → page HTML sans script
+(200 : e-mails de la partie coupés ; 400 : lien invalide). La clé HMAC est tirée par le Worker et gardée dans la table D1
+`configuration`. Notifications web (`notif`) : réglage enregistré, aucun envoi en V1.
 
 ## Durable Object `Partie`
 
@@ -213,7 +217,9 @@ Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAI
 `worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })` → `{ envoye }` (lève `ErreurApi` si la clé manque ou
 si Brevo refuse). `env.EMAIL_MODE` : `test` (défaut) = envoi aux seuls comptes `admin`, les autres sont journalisés et
 ignorés sans erreur ; `ouvert` = envoi normal ; `console` = développement local, contenu journalisé. E-mails : code de connexion, lancement de partie,
-récit du tour (au plus un par jour et par partie, lien de désinscription signé).
+récit du tour et révélation (`apresTour`, `alertes.js`) : au plus un par jour calendaire (Europe/Paris) et par partie et par
+joueur (`participations.dernier_email_le`), si `alerte_email` = 1, jamais au « Joueur parti », aucun en durée Soirée ;
+chacun porte le lien du journal (ou de la révélation) et le lien de désinscription signé.
 
 ## Thème (lot D)
 
