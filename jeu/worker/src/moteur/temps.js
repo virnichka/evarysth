@@ -35,9 +35,11 @@ export function prochaineHeure(apres, heure, fuseau) {
 
 /**
  * Échéance du tour qui commence. Soirée : `minutesParTour` après l'échéance précédente (ou maintenant si elle est
- * dépassée). Jours : heure du récit suivante (premier tour : au moins PREMIER_TOUR_MIN_MS).
+ * dépassée). Jours : heure du récit suivante (premier tour : au moins PREMIER_TOUR_MIN_MS). Rythme `hote` : aucune
+ * échéance (null), seul l'hôte fait avancer la partie.
  */
 export function echeance(reglages, precedente, maintenant) {
+  if (reglages.rythme === "hote") return null;
   const d = dureeDe(reglages.duree);
   if (d.minutesParTour) {
     const pas = d.minutesParTour * MINUTE;

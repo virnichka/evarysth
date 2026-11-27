@@ -45,6 +45,9 @@ avec la boutique.
   Avant : `node jeu/outils/verifier-scenario.mjs <fichier.json> [--simuler]` (schéma, vérificateur, parties simulées).
 - Les deux outils écrivent dans D1 par `npx wrangler@4.153.0 d1 execute evarysth-jeu-db --remote` (`--local` : base de
   `wrangler dev` ; `--essai` : rien n'est exécuté).
+- Tester à son rythme : à la création, rythme « Par l'hôte » (aucune échéance) ; l'hôte lance chaque tour depuis la
+  partie (« Tour suivant », puis « Clore le vote »). Quel que soit le rythme, l'hôte (sur le plan) et l'admin (page
+  `/admin`, par code de partie) peuvent avancer sans attendre : `POST /api/parties/:id/avancer`.
 - E-mails : `EMAIL_MODE = "test"` (`worker/wrangler.toml`) n'écrit qu'aux administrateurs ; `"ouvert"` pour tous.
   En local : `--var EMAIL_MODE:console` affiche les codes dans le terminal de `wrangler dev`.
 - Tests : `test/outils/d1.mjs` (faux D1 sur `node:sqlite`, migrations appliquées) et `test/outils/api.mjs` (banc

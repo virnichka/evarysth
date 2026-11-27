@@ -22,6 +22,18 @@ const demande = (route, extra = {}) => async ({ env, params, compte, corps }) =>
   const stub = await salle(env, params.id, compte);
   return rendre(await stub.agir(compte.id, { ...corps, ...extra, route }));
 };
+/** Tour suivant à la demande : hôte de la partie ou admin (sans être inscrit), quel que soit le rythme. */
+async function avancer({ env, params, compte }) {
+  if (!env.DB || !env.PARTIE) throw new ErreurApi("erreur_serveur", "Jeu indisponible pour le moment.");
+  const id = String(params.id).toUpperCase();
+  const l = await env.DB.prepare("SELECT etat, hote_id FROM parties WHERE id = ?1").bind(id).first();
+  if (!l) throw new ErreurApi("introuvable", "Partie introuvable");
+  if (l.hote_id !== compte.id && compte.role !== "admin") throw new ErreurApi("interdit", "Réservé à l'hôte de la partie");
+  if (l.etat === "attente") throw new ErreurApi("conflit", "La partie n'est pas encore lancée.");
+  if (l.etat !== "en_cours") throw new ErreurApi("action_impossible", "La partie est terminée.");
+  return rendre(await env.PARTIE.get(env.PARTIE.idFromName(id)).forcer(Date.now()));
+}
+
 const champ = (corps, nom) => (corps && typeof corps[nom] === "string" ? corps[nom] : undefined);
 
 export const routes = {
@@ -46,4 +58,5 @@ export const routes = {
   "POST /api/parties/:id/vote": async ({ env, params, compte, corps }) =>
     rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "vote", coupable: champ(corps, "coupable"), justification: champ(corps, "justification") })),
   "GET /api/parties/:id/revelation": demande("revelation"),
+  "POST /api/parties/:id/avancer": avancer,
 };

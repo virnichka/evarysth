@@ -198,6 +198,24 @@ export class Deroulement {
     }
   }
 
+  /**
+   * L'hôte (ou l'admin) fait passer la partie au tour suivant sans attendre : l'échéance du tour devient `maintenant`,
+   * puis comme `avancer` (au dernier tour, le vote est clos). Récits et révélation partent dans l'alarme.
+   */
+  async forcer(maintenant = this.horloge()) {
+    try {
+      const { etat } = this.charger();
+      if (etat.etat !== "en_cours") throw new ErreurJeu("action_impossible", "La partie est terminée.");
+      if (etat.phase === "cloture") throw new ErreurJeu("action_impossible", "Les votes sont clos : la vérité s'écrit.");
+      etat.prochainTourLe = maintenant;
+      this.enregistrer(etat);
+      await this.planifier(this.echoir(maintenant));
+      const fin = this.charger().etat;
+      await this.majD1(fin);
+      return { tour: fin.tour, phase: fin.phase, etat: fin.etat, prochainTourLe: fin.prochainTourLe };
+    } catch (e) { return enErreur(e); }
+  }
+
   /** Alarme du Durable Object : même chose que `avancer`, à l'heure exacte. */
   alarme() { return this.avancer(this.horloge()); }
 

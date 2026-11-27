@@ -253,6 +253,43 @@ test("partie de 3 jours : avance seule à 20 h sans aucune action, jusqu'à la r
   assert.equal(new Date(tard.prochainTourLe).toISOString(), "2026-11-28T19:00:00.000Z");
 });
 
+test("rythme par l'hôte : aucune échéance, l'hôte fait avancer chaque tour puis clôt le vote ; route réservée à l'hôte et à l'admin", async () => {
+  const p = partieSimulee({ duree: "3j" });
+  const { d, horloge } = p;
+  p.reglages.rythme = "hote";
+  const init = ok(await d.initialiser({ partie: { id: "K7RX", titre: "x", hoteId: "c_a" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 2 }));
+  assert.equal(init.prochainTourLe, null);
+  const va = ok(await d.vue("c_a")), vb = ok(await d.vue("c_b"));
+  assert.deepEqual([va.partie.rythme, va.partie.hote, vb.partie.hote, va.partie.prochainTourLe], ["hote", true, false, null]);
+  horloge.t = T0 + 30 * 24 * 60 * MIN;
+  assert.equal(await d.avancer(horloge.t), null, "la tâche planifiée ne fait rien");
+  assert.equal(d.exporter().etat.tour, 1);
+
+  const env = { DB: p.db, PARTIE: { idFromName: (n) => n, get: () => d } };
+  const appel = (compte) => routes["POST /api/parties/:id/avancer"]({ env, params: { id: "k7rx" }, compte, corps: {} });
+  await assert.rejects(appel({ id: "c_b", role: "joueur" }), (x) => x.code === "interdit");
+  assert.deepEqual(await appel({ id: "c_a", role: "joueur" }), { tour: 2, phase: "jeu", etat: "en_cours", prochainTourLe: null });
+  assert.equal(d.exporter().etat.journaux.c_b.at(-1).tour, 1);
+  assert.ok(d.exporter().etat.journaux.c_b.find((x) => x.tour === 1).recit, "récit du tour écoulé écrit");
+  assert.equal((await appel({ id: "c_admin", role: "admin" })).phase, "vote", "l'admin aussi, sans être inscrit");
+  ok(await d.agir("c_a", { route: "vote", coupable: "mamie", justification: "Intuition." }));
+  assert.equal(d.exporter().etat.phase, "vote", "un vote sur deux : le vote reste ouvert");
+  assert.equal((await appel({ id: "c_a", role: "joueur" })).etat, "finie", "au dernier tour : vote clos, révélation");
+  assert.equal(d.exporter().etat.phase, "revelation");
+  assert.equal(p.db.sqlite.prepare("SELECT etat FROM parties WHERE id = 'K7RX'").get().etat, "finie");
+  await assert.rejects(appel({ id: "c_a", role: "joueur" }), (x) => x.code === "action_impossible");
+});
+
+test("tour suivant forcé en rythme automatique : nouvelle échéance comptée depuis maintenant", async () => {
+  const p = partieSimulee();
+  const { d, horloge } = p;
+  ok(await d.initialiser({ partie: { id: "K7RX", titre: "x", hoteId: "c_a" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 2 }));
+  horloge.t = T0 + 5 * MIN;
+  const r = ok(await d.forcer(horloge.t));
+  assert.deepEqual([r.tour, r.phase, r.prochainTourLe], [2, "jeu", T0 + 25 * MIN]);
+  assert.equal(p.db.sqlite.prepare("SELECT prochain_tour_le FROM parties WHERE id = 'K7RX'").get().prochain_tour_le, T0 + 25 * MIN);
+});
+
 test("joueur inactif : actions perdues, personnage dans sa pièce ; quitter : « Joueur parti »", async () => {
   const p = partieSimulee();
   const { d, horloge } = p;

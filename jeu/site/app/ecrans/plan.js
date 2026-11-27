@@ -73,7 +73,7 @@ export async function plan(ctx) {
                 }, { class: "btn petit", disabled: !enJeu || n < 1, "aria-label": `Interroger ${p.nom} (1 action)` }));
         })) : h("p", { class: "doux" }, "Personne d'autre ici pour l'instant."),
         enJeu && n < 1 ? h("div", { class: "fin-tour carte plate", style: { marginTop: "12px", background: "var(--carte-2)" } },
-          h("p", { style: { margin: 0 } }, `Plus d'action ce tour-ci. L'histoire avance ${vue.partie.prochainTourLe ? quand(vue.partie.prochainTourLe) : "bientôt"} ; les messages restent gratuits.`)) : null,
+          h("p", { style: { margin: 0 } }, `Plus d'action ce tour-ci. L'histoire avance ${vue.partie.prochainTourLe ? quand(vue.partie.prochainTourLe) : vue.partie.rythme === "hote" ? "quand l'hôte lance la suite" : "bientôt"} ; les messages restent gratuits.`)) : null,
         enJeu ? h("details", { style: { marginTop: "12px" } }, h("summary", { style: { cursor: "pointer", minHeight: "36px" } }, "Aller dans une autre pièce"),
           h("ul", { class: "liste" }, voisins.map((l) => h("li", {}, h("button", { type: "button", class: "ligne lien", style: { width: "100%", textDecoration: "none" }, onclick: () => proposer(vue, l) },
             h("span", { class: "ligne-texte" }, h("b", {}, l.nom), h("span", {}, l.verrouille ? "Fermée à clé" : l.explore ? "Explorée" : "Inexplorée"))))))) : null));

@@ -42,6 +42,19 @@ export function admin(ctx) {
     try { await post(`/api/admin/parties/${encodeURIComponent(c)}/arreter`); annonce("Partie arrêtée."); majParties(); }
     catch (x) { annonce(texteErreur(x), "erreur"); }
   });
+  // Tour suivant (ou clôture du vote) d'une partie en cours, quel que soit son rythme : pour tester à son rythme.
+  const codeTour = h("input", { name: "code", maxlength: 4, placeholder: "Code", autocapitalize: "characters", style: { width: "7em" } });
+  const tour = h("form", { class: "rangee", style: { marginTop: "10px" } }, h("label", {}, h("span", { class: "visuel-masque" }, "Code de la partie à faire avancer"), codeTour), h("button", { class: "btn", type: "submit" }, "Tour suivant"));
+  tour.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const c = codeTour.value.trim().toUpperCase();
+    if (!c || !(await confirmer("Passer au tour suivant ?", `La partie ${c} avance tout de suite pour tous les joueurs ; au dernier tour, le vote est clos.`, "Avancer"))) return;
+    try {
+      const r = await post(`/api/parties/${encodeURIComponent(c)}/avancer`);
+      annonce(["cloture", "revelation"].includes(r.phase) ? `${c} : votes clos, la vérité s'écrit.` : r.phase === "vote" ? `${c} : dernier tour, vote ouvert.` : `${c} : tour ${r.tour}.`);
+      majParties();
+    } catch (x) { annonce(texteErreur(x), "erreur"); }
+  });
   const majParties = () => charger(parties, async () => {
     const { parties: liste } = await get("/api/parties");
     return liste.length ? h("ul", { class: "liste" }, liste.map(ligneDePartie)) : h("p", { class: "doux" }, "Aucune partie.");
@@ -60,7 +73,7 @@ export function admin(ctx) {
 
   vider(ctx.racine).append(entete("Administration", { retour: "/" }), h("main", { class: "page" },
     bloc("Hôtes", h("p", { class: "doux" }, "Les hôtes peuvent créer des parties."), hotes, ajout),
-    bloc("Parties", parties, arret),
+    bloc("Parties", parties, h("p", { class: "doux", style: { margin: "12px 0 0" } }, "Tour suivant : l'histoire avance sans attendre l'échéance (ou le vote se clôt au dernier tour)."), tour, arret),
     bloc("Consommation d'IA", ia)));
   majHotes(); majParties(); majIA();
 }

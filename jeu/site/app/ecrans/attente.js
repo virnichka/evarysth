@@ -45,7 +45,7 @@ export async function attente(ctx) {
     vider(corps).append(
       h("section", { class: "carte" },
         h("h2", { style: { marginTop: 0 } }, partie.titre),
-        h("p", { class: "doux" }, [nomDe(REGLAGES.modes, r.mode), nomDe(REGLAGES.durees, r.duree), nomDe(REGLAGES.tons, r.ton), `difficulté ${nomDe(REGLAGES.difficultes, r.difficulte).toLowerCase()}`].filter(Boolean).join(" · ")),
+        h("p", { class: "doux" }, [nomDe(REGLAGES.modes, r.mode), nomDe(REGLAGES.durees, r.duree), r.rythme === "hote" ? "rythme par l'hôte" : null, nomDe(REGLAGES.tons, r.ton), `difficulté ${nomDe(REGLAGES.difficultes, r.difficulte).toLowerCase()}`].filter(Boolean).join(" · ")),
         h("p", { style: { marginBottom: "6px" } }, "Lien d'invitation :"),
         h("p", { class: "code-saisie", style: { letterSpacing: ".06em", fontSize: "1rem", overflowWrap: "anywhere" } }, url),
         h("div", { class: "rangee" },

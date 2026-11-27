@@ -78,7 +78,7 @@ function nouveauJeu(partie, joueurs, maintenant) {
   const nbTours = REGLAGES.durees.find((d) => d.id === partie.reglages.duree)?.tours || 3;
   const ia = DECOR.personnages.filter((p) => !joueurs.some((j) => j.personnage === p.id)).map((p) => p.id);
   return {
-    tour: 1, nbTours, phase: "jeu", prochainTourLe: prochainSoir(maintenant, partie.reglages.heureRecit),
+    tour: 1, nbTours, phase: "jeu", prochainTourLe: partie.reglages.rythme === "hote" ? null : prochainSoir(maintenant, partie.reglages.heureRecit),
     joueurs, ia, actions: LIMITES.actionsParTour, lieu: "hall", explores: ["hall"], fouilles: [], indices: [{ ...DEPART, origine: "depart", tour: 1, de: null }],
     interrogatoire: null, special: 1, vus: {}, messages: [], votes: {}, voteLimite: null, journal: [recit(1, joueurs)], alertes: { email: true },
   };
@@ -110,7 +110,7 @@ const position = (j, id) => POSITIONS[(j.tour - 1) % POSITIONS.length][id] || "h
 function etatInitial(maintenant) {
   const p = (id, titre, etatP, hote, inscrits, reglages = {}) => ({
     id, titre, scenario: "manoir-grevin", etat: etatP, hote, inscrits,
-    reglages: { mode: "suspects", duree: "3j", ton: "humour", difficulte: "normale", maxJoueurs: 6, heureRecit: "20:00", ...reglages }, jeu: null,
+    reglages: { mode: "suspects", duree: "3j", rythme: "auto", ton: "humour", difficulte: "normale", maxJoueurs: 6, heureRecit: "20:00", ...reglages }, jeu: null,
   });
   const parties = {
     K7RX: p("K7RX", "Le Manoir Grévin", "en_cours", MOI, [MOI, "c_marc", "c_sophie", "c_karim"]),
@@ -138,7 +138,7 @@ function avancerJeu(j) {
   j.actions = LIMITES.actionsParTour;
   j.interrogatoire = null;
   j.special = 1;
-  j.prochainTourLe += 24 * 3600e3;
+  if (j.prochainTourLe != null) j.prochainTourLe += 24 * 3600e3;
   j.journal.push(recit(j.tour, j.joueurs));
   if (j.tour >= j.nbTours) { j.phase = "vote"; j.voteLimite = j.prochainTourLe; }
 }
@@ -338,7 +338,7 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
       const alpha = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
       let id;
       do { id = Array.from({ length: 4 }, (_, i) => alpha[(etat.suivant * 7 + i * 13 + horloge()) % alpha.length]).join(""); etat.suivant += 1; } while (etat.parties[id]);
-      etat.parties[id] = { id, titre: DECOR.fiche.titre, scenario: c.scenario || DECOR.id, etat: "attente", hote: MOI, inscrits: [MOI], reglages: { mode: c.mode, duree: c.duree, ton: c.ton, difficulte: c.difficulte, maxJoueurs: c.maxJoueurs || DECOR.fiche.joueurs.max, heureRecit: c.heureRecit || "20:00" }, jeu: null };
+      etat.parties[id] = { id, titre: DECOR.fiche.titre, scenario: c.scenario || DECOR.id, etat: "attente", hote: MOI, inscrits: [MOI], reglages: { mode: c.mode, duree: c.duree, rythme: c.rythme || "auto", ton: c.ton, difficulte: c.difficulte, maxJoueurs: c.maxJoueurs || DECOR.fiche.joueurs.max, heureRecit: c.heureRecit || "20:00" }, jeu: null };
       return { partie: resume(etat.parties[id]) };
     }, "compte"],
     ["GET", "/api/invitations/:code", (c, { code }) => {
@@ -422,6 +422,13 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
     ["DELETE", "/api/admin/hotes/:compte", (c, { compte }) => { etat.hotes = etat.hotes.filter((h) => h.id !== compte); }, "admin"],
     ["POST", "/api/admin/parties/:id/arreter", (c, { id }) => { const p = etat.parties[id]; if (!p) refus("introuvable", "Partie inconnue."); p.etat = "arretee"; return { partie: resume(p) }; }, "admin"],
     ["GET", "/api/admin/ia", () => ({ jour: new Date(horloge()).toISOString().slice(0, 10), appels: 42, coutEstime: 0.07, plafonds: { appelsParJour: 2000, appelsParPartie: 400 }, parFournisseur: { "workers-ai": { appels: 40, coutEstime: 0 }, secours: { appels: 2, coutEstime: 0 } } }), "admin"],
+    ["POST", "/api/parties/:id/avancer", (c, { p }) => {
+      if (p.hote !== MOI && etat.moi.role !== "admin") refus("interdit", "Réservé à l'hôte de la partie");
+      if (p.etat !== "en_cours" || ["cloture", "revelation"].includes(p.jeu.phase)) refus("action_impossible", "La partie est terminée.");
+      avancerJeu(p.jeu);
+      if (p.jeu.phase === "cloture") { avancerJeu(p.jeu); p.etat = "finie"; } // la démo écrit la révélation aussitôt
+      return { tour: p.jeu.tour, phase: p.jeu.phase, etat: p.etat, prochainTourLe: p.jeu.prochainTourLe };
+    }, "jeu"],
     // Propre à la démonstration : fait avancer l'horloge d'une partie d'un tour.
     ["POST", "/api/demo/parties/:id/avancer", (c, { p }) => { if (p.jeu) { avancerJeu(p.jeu); if (p.jeu.phase === "revelation") p.etat = "finie"; } }, "jeu"],
   ];

@@ -38,6 +38,7 @@ export function vueJoueur(etat, scenario, compteId) {
       id: etat.partieId, titre: etat.titre, etat: etat.etat, phase: etat.phase, tour: etat.tour, nbTours: etat.nbTours,
       prochainTourLe: etat.prochainTourLe, ton: etat.reglages.ton, mode: etat.reglages.mode,
       voteLimite: voteOuvert ? etat.prochainTourLe : null,
+      rythme: etat.reglages.rythme || "auto", hote: !!etat.hoteId && etat.hoteId === compteId,
     },
     moi: {
       compteId, pseudo: pseudoDe(j), identite: j.identite ?? null, lieu: j.lieu, actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,

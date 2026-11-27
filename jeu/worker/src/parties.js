@@ -67,6 +67,7 @@ export function reglagesPartie(fiche, corps) {
   const r = {
     mode: choix("mode", REGLAGES.modes, fiche.modes, true),
     duree: choix("duree", REGLAGES.durees, fiche.durees, true),
+    rythme: choix("rythme", REGLAGES.rythmes, REGLAGES.rythmes.map((x) => x.id), false),
     ton: choix("ton", REGLAGES.tons, fiche.tons, false),
     difficulte: choix("difficulte", REGLAGES.difficultes, fiche.difficultes, false),
     heureRecit: corps.heureRecit ?? d.heureRecit,
@@ -259,7 +260,8 @@ async function lancer({ env, ctx, compte, params, corps }) {
     // Erreur métier du Durable Object : renvoyée `{ erreur: { code, message } }`, pas levée à travers le RPC.
     if (r?.erreur) throw new ErreurApi(r.erreur.code, r.erreur.message || "La partie n'a pas pu démarrer");
     prochainTourLe = r?.prochainTourLe;
-    if (!Number.isFinite(prochainTourLe)) throw new Error(`initialiser sans prochainTourLe : ${JSON.stringify(r)?.slice(0, 200)}`);
+    const sansEcheance = lireJson(l.reglages).rythme === "hote";
+    if (sansEcheance ? prochainTourLe != null : !Number.isFinite(prochainTourLe)) throw new Error(`initialiser sans prochainTourLe : ${JSON.stringify(r)?.slice(0, 200)}`);
   } catch (e) {
     await liberer();
     if (e instanceof ErreurApi) throw e;
