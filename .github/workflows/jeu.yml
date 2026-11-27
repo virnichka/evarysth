@@ -6,7 +6,9 @@ name: Jeu (tests et déploiement)
 # CLOUDFLARE_ACCOUNT_ID (commun avec la boutique) ;
 # facultatif : JEU_BREVO_API_KEY (recopiée dans le secret BREVO_API_KEY du Worker du jeu).
 on:
+  # Filtre `paths` sans risque ici : ce workflow n'est pas un contrôle obligatoire (seul `geometrie` l'est).
   pull_request:
+    paths: ["jeu/**", ".github/workflows/jeu.yml"]
   push:
     branches: [main]
     paths: ["jeu/**", ".github/workflows/jeu.yml"]

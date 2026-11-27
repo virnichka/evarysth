@@ -3,6 +3,8 @@ name: Publier le site (GitHub Pages)
 on:
   push:
     branches: [main]
+    # Le jeu est publié à part et les consignes Claude ne font pas partie du site : pas de republication pour eux.
+    paths-ignore: ["jeu/**", ".claude/**", "CLAUDE.md"]
   workflow_dispatch:
 
 permissions:
