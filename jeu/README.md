@@ -12,6 +12,23 @@ format des scénarios : `docs/scenario.md`.
 | `schema/`, `scenarios/` | Schéma des scénarios, scénario d'exemple, décors publics |
 | `test/` | `node --test` |
 
+## Interface (`site/`)
+
+Application d'une page en modules ES, sans compilation : `index.html` charge `app/main.js`, qui route par chemin
+(`/`, `/p/<code>`, `/partie/<code>/plan`… ; table dans `app/routes.js`, un module par écran dans `app/ecrans/`).
+Tout passe par l'API du contrat (`app/api.js`) ; le DOM est construit par `app/dom.js` (texte toujours inséré comme
+texte, jamais de HTML brut : la CSP de `_headers` interdit scripts en ligne et `eval`).
+
+- **Thème** : `themes/<id>/` fournit `dessinerPlan`, `scenePiece`, `portrait`, `teinte`, `ambiance` et sa feuille de
+  style (jetons de couleur et de police, clair et sombre). Les écrans n'appellent que cette interface : un autre thème
+  (pixel art) remplace le dossier. Thème actuel : `illustre` (plan SVG à partir des rectangles `plan`, meubles par
+  `type` d'élément, portraits à partir de `portrait.teinte` et `traits`).
+- **Démonstration** : `?demo` dans l'adresse (et seulement alors) remplace l'API par `demo/api.js`, fausse API du
+  navigateur conforme au contrat, avec le décor public du manoir (`demo/decor.js`, copie vérifiée par les tests) et des
+  données inventées (coupable et chronologie sans lien avec le vrai scénario). Bandeau « Tour suivant » pour avancer.
+- **Local** : servir `site/` en renvoyant `index.html` pour toute adresse inconnue (`npx wrangler@4.153.0 pages dev
+  site`), puis ouvrir `/?demo`.
+
 Ressources Cloudflare : Pages `evarysth-jeu`, Worker `evarysth-jeu-api`, base D1 `evarysth-jeu-db`.
 Adresse : enregistrement CNAME `jeu` chez OVH vers le sous-domaine `pages.dev` du projet.
 

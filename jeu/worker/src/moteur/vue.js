@@ -62,6 +62,12 @@ export function vueJoueur(etat, scenario, compteId) {
       }),
     },
     presents,
+    // Distribution publique du décor (portraits, liste du vote) : rien de plus que la fiche publique.
+    personnages: scenario.personnages.map((x) => {
+      const o = Object.values(etat.joueurs).find((jj) => jj.personnage === x.id);
+      return { id: x.id, nom: x.nom, presentation: x.presentation, portrait: x.portrait ?? null,
+        joueur: o ? { compteId: o.compteId, pseudo: pseudoDe(o) } : null };
+    }),
     indices: j.indices.map((x) => {
       const i = ix.indices.get(x.id);
       return { id: x.id, nom: i?.nom ?? x.id, texte: i?.texte ?? "", origine: x.origine, tour: x.tour, de: x.de };

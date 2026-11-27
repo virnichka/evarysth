@@ -76,7 +76,10 @@ l'admin) ;
 `PUT /api/admin/scenarios/:scenario[?visibilite=prive|hotes|public]` (scénario complet, validé par le schéma puis le
 vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à la création) → `{ scenario: { id, fiche, visibilite } }`
 (400 `requete_invalide` avec les erreurs dans `details`) ;
-`GET /api/admin/ia` (`{ jour, appels, coutEstime, plafonds, parFournisseur }`).
+`GET /api/admin/ia` (`{ jour, fournisseur, modele, appels, secours, neurones, coutEstime, plafonds, parFournisseur }` :
+`coutEstime` en euros (estimation, Workers AI compté comme hors quota gratuit), `neurones` = neurones Workers AI du jour ;
+`parFournisseur` = `{ "workers-ai": { appels, jetonsEntree, jetonsSortie, neurones, coutEstime, parties }, … }`, la clé
+`secours` comptant les réponses servies sans IA).
 
 ### Jeu (lot B, relayé au Durable Object)
 
@@ -84,7 +87,7 @@ vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à l
 |---|---|---|
 | `GET /api/parties/:id/etat` | — | `vueJoueur` |
 | `POST /api/parties/:id/actions` | `{ type: "deplacer", lieu }` · `{ type: "fouiller", element }` · `{ type: "interroger", personnage }` · `{ type: "special", cible? }` | `{ resultat, vue: vueJoueur }` |
-| `POST /api/parties/:id/questions` | `{ personnage, texte?, indice? }` (question libre et/ou indice montré) | `{ reponse: { texte, cede? }, questionsRestantes, vue }` |
+| `POST /api/parties/:id/questions` | `{ personnage, texte?, indice? }` (question libre et/ou indice montré) | `{ reponse: { texte, cede?, avis? }, questionsRestantes, vue }` (`avis` : message à afficher quand un plafond d'IA est atteint) |
 | `POST /api/parties/:id/indices/:indice/donner` | `{ a: compteId }` | `{ vue }` (on le perd) |
 | `POST /api/parties/:id/indices/:indice/montrer` | `{ a: compteId }` | `{ vue }` (on le garde) |
 | `GET /api/parties/:id/messages` | `?avec=compteId` | `{ conversations, messages }` |
@@ -112,6 +115,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
                          "elements": [ { "id": "hall-console", "nom": "Console", "type": "console", "zone": { "x": 40, "y": 15, "l": 30, "h": 18 }, "fouille": false } ] } ] },
   "presents": [ { "id": "albert", "nom": "Albert", "lieu": "hall", "joueur": null },
                 { "id": "edmond", "nom": "Edmond Varenne", "lieu": "salon", "joueur": { "compteId": "c_…", "pseudo": "Marc" } } ],
+  "personnages": [ { "id": "albert", "nom": "Albert", "presentation": "…", "portrait": { "teinte": "#5b5f66", "traits": "…" },
+                     "joueur": null } ],
   "indices": [ { "id": "lettre-brulee", "nom": "Lettre à moitié brûlée", "texte": "…", "origine": "fouille", "tour": 1, "de": null } ],
   "messagesNonLus": 1,
   "journal": { "dernierTour": 1, "nonLu": true },
@@ -120,7 +125,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
 ```
 
 Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'IA n'est visible que dans la pièce du joueur
-(ou à sa dernière position vue) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
+(ou à sa dernière position vue) ; `personnages` est la distribution publique du décor (tous les personnages, sans
+position : portraits, liste du vote) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
 falsifié a la même forme qu'un vrai.
 
 `moi.personnage.role` vaut `coupable` pour le joueur qui a reçu `verite.coupable` (sa fiche `sait` reprend alors ses
@@ -181,8 +187,11 @@ La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous N
 
 `creerIA(env, { fournisseur? })` (`worker/src/ia/index.js`) renvoie :
 
-- `repondre(personnage, contexte, question)` → `{ texte, cede?, source }` ; `contexte` ne contient que ce que le
-  personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ;
+- `repondre(personnage, contexte, question)` → `{ texte, cede?, avis?, source }` ; `contexte` ne contient que ce que le
+  personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ; `personnage`
+  (`{ id, nom, caractere, secours, garde }`) porte en plus `garde` = `{ interdits, coupable, noms }` (motifs interdits du
+  scénario, nom du coupable ou `null` si c'est ce personnage, noms des personnages), réservé au contrôle de sortie et
+  jamais envoyé au modèle ;
 - `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
 - `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
 
@@ -190,7 +199,8 @@ Les contextes sont construits par le moteur (`worker/src/moteur/contextes.js`) :
 avec `sait`, `cache`, `objectifSecret`, `secours` ; `temoin`, `memoire`, `indiceMontre`, `cede` (secrets cédés devant
 l'indice montré), `interlocuteur`, `ton`, `bavard`), `contexteRecit` (`faits`, `croises`, `evenements`, `joueur`, `ton`),
 `contexteRevelation` et `contexteJugement` (`type` : `justification` ou `objectif`, `bareme: 5` ; seuls à contenir la vérité,
-construits après la clôture des votes).
+construits après la clôture des votes). Chaque contexte porte `appel: { partie, compte }` (décompte des plafonds, jamais
+envoyé au modèle).
 
 Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.
 Contrôle de sortie (secrets interdits du scénario), plafonds (table D1 `ia_usage`) et réponses de secours du scénario

@@ -8,7 +8,12 @@ workers_dev = false
 preview_urls = false
 
 [vars]
-IA_FOURNISSEUR = "workers-ai"
+IA_FOURNISSEUR = "workers-ai"                 # workers-ai | gemini | claude | simulee (jeu/docs/ia.md)
+IA_MODELE = "@cf/google/gemma-4-26b-a4b-it"   # modèle du fournisseur choisi
+IA_PLAFOND_JOUEUR = "40"                      # questions par joueur, par partie et par jour
+IA_PLAFOND_PARTIE = "300"                     # questions par partie et par jour
+IA_PLAFOND_NEURONES = "8000"                  # neurones Workers AI par jour (quota gratuit : 10 000)
+IA_DELAI_MS = "12000"                         # délai maximal d'un appel, puis réponse de secours
 EMAIL_FROM = "jeu@evarysth.fr"
 EMAIL_NOM = "Evarysth — Enquêtes"
 # "test" : e-mails envoyés aux seuls comptes admin (les autres sont journalisés et ignorés) ; "ouvert" : envoi normal.
