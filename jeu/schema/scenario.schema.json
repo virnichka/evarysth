@@ -18,6 +18,7 @@
         "univers": { "type": "string", "minLength": 1, "maxLength": 120 },
         "accroche": { "type": "string", "minLength": 1, "maxLength": 600 },
         "victime": { "type": "string", "maxLength": 80 },
+        "identites": { "type": "boolean" },
         "modes": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["suspects", "equipe", "rivaux"] } },
         "joueurs": {
           "type": "object", "required": ["min", "max"], "additionalProperties": false,
@@ -105,6 +106,10 @@
       "properties": {
         "id": { "$ref": "#/$defs/id" },
         "nom": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "identite": { "type": "object", "additionalProperties": false, "required": ["prenom", "genre"],
+          "properties": { "prenom": { "type": "string", "minLength": 1, "maxLength": 30 }, "nom": { "type": "string", "maxLength": 40 },
+            "genre": { "enum": ["m", "f"] } } },
+        "role": { "type": "string", "minLength": 1, "maxLength": 80 },
         "presentation": { "type": "string", "minLength": 1, "maxLength": 300 },
         "portrait": { "type": "object", "additionalProperties": false,
           "properties": { "teinte": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" }, "traits": { "type": "string", "maxLength": 200 } } },

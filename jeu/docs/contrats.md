@@ -55,16 +55,20 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement ; scénarios publics, partagés entre hôtes ou à soi) |
 | `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
 | `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
-| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) ; 429 au-delà de 30 / 10 min par IP (avec `rejoindre`) |
-| `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote } ] }` |
-| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` ; 429 (plafond par IP partagé avec les invitations) |
+| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat, identites }` (page d'invitation, sans connexion) ; 429 au-delà de 30 / 10 min par IP (avec `rejoindre`) |
+| `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote, identite } ] }` |
+| `POST /api/parties/:id/rejoindre` | `{ identite? }` | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` ; 429 (plafond par IP partagé avec les invitations) |
+| `PUT /api/parties/:id/identite` | `{ identite }` | `{ identite }` (son identité dans cette partie, avant lancement) ; 409 `partie_lancee` |
 | `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
-| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits ou un inscrit sans pseudo |
+| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits, un inscrit sans pseudo, ou sans identité quand `fiche.identites` |
 
 `resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
 `id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>` (casse indifférente).
 Pendant un lancement (verrou `lance_le` posé, état encore `attente`), rejoindre, exclure et changer de pseudo répondent
 409 `partie_lancee` ; un arrêt par l'admin pendant le lancement fait répondre 409 `conflit` à `lancer`.
+`identite` = `{ prenom, nom, genre }` (`prenom` : 1 à `LIMITES.prenomMax` caractères ; `nom` : 0 à `LIMITES.nomFamilleMax`,
+`""` si absent ; `genre` dans `GENRES`) ou `null` tant qu'elle n'est pas donnée ; deux inscrits ne peuvent avoir le même
+prénom et nom (409 `conflit`). La dernière identité donnée est retenue dans `compte.reglages.identite` (pré-remplissage).
 L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
 
 ### Administration (lots A et C)
@@ -105,7 +109,7 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
 {
   "partie": { "id": "K7RX", "titre": "Le Manoir Grévin", "etat": "en_cours", "phase": "jeu", "tour": 2, "nbTours": 3,
               "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null },
-  "moi": { "compteId": "c_…", "pseudo": "Julie", "lieu": "hall", "actionsRestantes": 2,
+  "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "actionsRestantes": 2,
            "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
            "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
@@ -123,6 +127,9 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
   "vote": { "ouvert": false, "limite": null, "monVote": null, "votants": 0, "inscrits": 2 }
 }
 ```
+
+Noms : tous les textes et noms de la vue (`nom` des personnages, présentations, `sait`, indices, journal, révélation)
+arrivent repères remplacés ; un rôle joué porte l'identité de son joueur (`moi.identite` : `null` hors `fiche.identites`).
 
 Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'IA n'est visible que dans la pièce du joueur
 (ou à sa dernière position vue) ; `personnages` est la distribution publique du décor (tous les personnages, sans
@@ -158,7 +165,7 @@ justification de 0 à 5 par `ia.juger`).
 Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par le Worker, seule à écrire l'état de jeu
 (stockage SQLite du Durable Object). Méthodes :
 
-- `initialiser({ partie: { id, titre, scenario, hoteId }, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })`
+- `initialiser({ partie: { id, titre, scenario, hoteId }, scenario, joueurs: [ { compteId, pseudo, personnage?, identite? } ], reglages, maintenant })`
   → `{ prochainTourLe }` (`scenario` : contenu complet ; `reglages` : ceux de `resumePartie` ; idempotent : une partie
   déjà initialisée renvoie son échéance) ;
 - `vue(compteId)` → `vueJoueur` ;

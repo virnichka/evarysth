@@ -24,6 +24,22 @@ le navigateur n'en reçoit que la vue de son joueur. Un brouillon local se range
 | `evenements[]` | Par tour (0 = récit de départ) : texte, destinataires (`pour`), déplacements de personnages, indices révélés |
 | `garde.interdits[]` | Motifs qu'aucune réponse de personnage ne doit contenir, sauf ceux listés dans `sauf` |
 
+## Identités des joueurs
+
+Avec `fiche.identites: true`, chaque joueur donne en rejoignant son identité dans l'histoire (prénom, nom de famille
+facultatif, genre `m` / `f`) et son rôle la prend au lancement. Un rôle que personne ne joue garde son identité par
+défaut et revient à l'IA.
+
+- Chaque personnage `jouable` porte `identite: { prenom, nom?, genre }` (identité par défaut, `nom` = son nom complet)
+  et `role` : sa place dans l'histoire, sans nom propre (« l'héritier », « {heritier:le neveu|la nièce} de Victor »).
+- Les textes du scénario (présentations, secrets, indices, événements, chronologie, réponses de secours, garde)
+  désignent les personnages par des **repères**, remplacés au rendu par l'identité de la partie :
+  `{id}` (prénom et nom, ou prénom seul), `{id.prenom}`, `{id.nom}` (nom de famille, à défaut prénom),
+  `{id:forme masculine|forme féminine}` (accord selon le genre ; `identite.genre` requis pour ce personnage).
+- Le vérificateur refuse un repère inconnu, un accord sur un personnage sans genre, et le nom ou prénom par défaut
+  d'un rôle jouable écrit en dur dans un texte. Sans `fiche.identites`, les repères restent permis (identités par défaut)
+  et rien n'est demandé aux joueurs.
+
 ## Tours
 
 Les tours s'écrivent sur une base de 5. Pour une partie en N tours (`REGLAGES.durees[].tours`), le tour t devient
@@ -35,6 +51,7 @@ Le dernier tour est celui du vote.
 
 - Nombre de joueurs : chaque joueur reçoit un personnage `jouable` ; les autres sont joués par l'IA.
 - Mode Suspects : le joueur tiré au sort reçoit `verite.coupable`.
+- Identités réelles (`fiche.identites: true`) : chaque joueur incarne son rôle sous sa propre identité (voir ci-dessous).
 - Difficulté : un indice dont `apparition.difficultes` exclut la difficulté de la partie n'apparaît pas ; en Facile,
   l'IA rend les personnages plus bavards.
 

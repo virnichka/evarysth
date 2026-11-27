@@ -14,6 +14,8 @@ export const LIMITES = Object.freeze({
   actionsParTour: 3,
   questionsParInterrogatoire: 3,
   pseudoMax: 24,
+  prenomMax: 30,
+  nomFamilleMax: 40,
   messageMax: 1000,
   questionMax: 300,
   justificationMax: 600,
@@ -120,3 +122,9 @@ export const ROUTES = Object.freeze([
   { m: "PATCH", p: "/api/parties/:id/alertes", acces: "compte", lot: "F" },
   { m: "GET", p: "/api/desinscription", acces: "aucun", lot: "F" },
 ]);
+
+/** Identité d'un joueur dans l'histoire (scénarios à `fiche.identites`) : genre `m` ou `f`. */
+export const GENRES = Object.freeze(["m", "f"]);
+
+/** Repère de rôle dans un texte de scénario : `{id}`, `{id.prenom}`, `{id.nom}`, `{id:forme masculine|forme féminine}`. */
+export const REPERE = /\{([a-z0-9-]+)(?:\.(prenom|nom)|:([^{}|]*)\|([^{}|]*))?\}/g;
