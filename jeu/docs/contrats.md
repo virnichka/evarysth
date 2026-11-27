@@ -118,7 +118,9 @@ falsifié a la même forme qu'un vrai.
 propres secrets), `suspect` sinon. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
 `GET …/messages` → `conversations: [ { compteId, pseudo, nonLus, dernier: { texte, le, deMoi } } ]`, `messages: [ { id, de, a,
 texte, le, tour } ]` (fil avec `avec`, marqué lu). Donner ou montrer un indice et écrire sont gratuits ; le vote est ouvert
-pendant le dernier tour (`phase: "vote"`) et la révélation s'ouvre à l'heure limite ou dès que tous les joueurs ont voté.
+pendant le dernier tour (`phase: "vote"`). À l'heure limite ou dès que tous les joueurs restants ont voté, la phase passe
+à `cloture` (votes clos, toute action refusée en 409 `action_impossible`) le temps que l'IA écrive la révélation, puis à
+`revelation`.
 
 `revelation` = `{ coupable: { id, nom, compteId, mobile, modeOperatoire }, votes: [ { compteId, pseudo, coupable, justification, juste, note } ],
 commentaire, chronologie: [ { heure, lieu, nomLieu, personnage, fait } ],
@@ -137,7 +139,8 @@ justification de 0 à 5 par `ia.juger`).
 Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par le Worker, seule à écrire l'état de jeu
 (stockage SQLite du Durable Object). Méthodes :
 
-- `initialiser({ partie, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })` → `{ prochainTourLe }` ;
+- `initialiser({ partie, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })` → `{ prochainTourLe }`
+  (idempotent : une partie déjà initialisée renvoie son échéance) ;
 - `vue(compteId)` → `vueJoueur` ;
 - `agir(compteId, demande)` → `{ resultat, vue }`, où `demande` reprend le corps des routes de jeu avec `{ route, … }` ;
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
@@ -145,16 +148,20 @@ Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par
   pour les alertes ;
 - `journal(compteId)` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (marque le journal lu ; lu par
   la route du lot F) ;
-- `exporter()` → `{ etat, scenarioId }` (tests, administration).
+- `quitter(compteId)` → `{ parti: true }` : appelé par le lot A à la suppression d'un compte (la participation n'est
+  plus retirée de D1) ; le joueur devient « Joueur parti », son personnage reste en place, il ne compte plus dans « tous
+  ont voté » et ne reçoit plus ni récit ni message ;
+- `exporter()` → `{ etat, scenarioId }` (réservé à l'administration et aux tests, jamais exposé à un joueur).
 
 Une erreur métier n'est pas levée à travers le RPC : la méthode renvoie `{ erreur: { code, message } }`, que `jeu.js`
 transforme en réponse d'erreur. `agir` renvoie la réponse de la route (`{ resultat, vue }` pour `actions`, `{ reponse,
 questionsRestantes, vue }` pour `questions`, `{ vue }` pour donner / montrer, `{ message }`, `{ vote }`, `revelation`) ;
-`route` vaut `actions`, `questions`, `donner`, `montrer`, `messages`, `lire_messages`, `vote` ou `revelation`. Si un joueur
-appelle `vue` ou `agir` après l'échéance, la partie avance d'abord. Après chaque tour (et une fois à la révélation), le
+`route` vaut `actions`, `questions`, `donner`, `montrer`, `messages`, `lire_messages`, `vote` ou `revelation`. Le Durable
+Object programme son alarme à chaque échéance (tour suivant ou finale) : c'est elle qui fait avancer la partie et écrire
+les récits (au plus 4 en parallèle) ; la tâche planifiée (`avancer`) reste un filet de secours. Si un joueur appelle `vue`,
+`agir` ou `journal` après l'échéance, le tour avance d'abord et les récits partent dans l'alarme. Après chaque tour (et une fois à la révélation), le
 Durable Object appelle `apresTour(env, partie, recits)` d'`alertes.js` (lot F) avec `partie` = `{ id, titre, etat, phase,
 tour, nbTours, prochainTourLe, joueurs: [ { compteId, pseudo, parti } ] }` et `recits` = `[ { compteId, pseudo, tour, texte } ]`.
-Un compte supprimé (plus de participation dans D1) devient « Joueur parti », son personnage reste en place.
 
 La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous Node sans Cloudflare :
 `partie.js` ne fait que fournir le stockage à `moteur/deroulement.js` (appels à l'IA, finale, mise à jour de D1). Le hasard passe par un générateur à graine
