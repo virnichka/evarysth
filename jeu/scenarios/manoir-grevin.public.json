@@ -15,50 +15,43 @@
   "habillage": { "theme": "illustre", "plan": { "l": 12, "h": 11 } },
   "regles": { "actionsParTour": 3, "questionsParInterrogatoire": 3 },
   "lieux": [
-    { "id": "bibliotheque", "nom": "Bibliothèque", "description": "Boiseries sombres, odeur de cuir et de cendre froide. Le fauteuil de Monsieur fait face à la cheminée.",
-      "liaisons": ["salon", "bureau"], "plan": { "x": 0, "y": 0, "l": 4, "h": 4 },
+    { "id": "bibliotheque", "nom": "Bibliothèque", "liaisons": ["salon", "bureau"], "plan": { "x": 0, "y": 0, "l": 4, "h": 4 },
       "elements": [
         { "id": "biblio-cheminee", "nom": "Cheminée", "type": "cheminee", "zone": { "x": 38, "y": 8, "l": 26, "h": 30 } },
         { "id": "biblio-rayonnages", "nom": "Rayonnages", "type": "rayonnages", "zone": { "x": 4, "y": 6, "l": 28, "h": 60 } },
         { "id": "biblio-fauteuil", "nom": "Fauteuil", "type": "fauteuil", "zone": { "x": 60, "y": 55, "l": 26, "h": 30 } }
       ] },
-    { "id": "bureau", "nom": "Bureau", "description": "Le bureau d'Auguste : registres de la fabrique, coffre-fort, et ce silence des pièces où l'on n'entre pas sans y être invité.",
-      "liaisons": ["bibliotheque", "hall", "chambre-amis"], "verrou": { "indice": "cle-bureau", "message": "La porte du bureau est fermée à clé." }, "plan": { "x": 4, "y": 0, "l": 4, "h": 4 },
+    { "id": "bureau", "nom": "Bureau", "liaisons": ["bibliotheque", "hall", "chambre-amis"], "verrou": { "indice": "cle-bureau", "message": "La porte du bureau est fermée à clé." }, "plan": { "x": 4, "y": 0, "l": 4, "h": 4 },
       "elements": [
         { "id": "bureau-secretaire", "nom": "Secrétaire", "type": "secretaire", "zone": { "x": 30, "y": 30, "l": 40, "h": 30 } },
         { "id": "bureau-coffre", "nom": "Coffre-fort", "type": "coffre", "zone": { "x": 75, "y": 10, "l": 20, "h": 25 } },
         { "id": "bureau-corbeille", "nom": "Corbeille", "type": "corbeille", "zone": { "x": 10, "y": 65, "l": 14, "h": 22 } }
       ] },
-    { "id": "chambre-amis", "nom": "Chambre d'amis", "description": "La chambre réservée aux invités de passage, entre le bureau et l'escalier de service.",
-      "liaisons": ["bureau", "cuisine"], "plan": { "x": 8, "y": 0, "l": 4, "h": 4 },
+    { "id": "chambre-amis", "nom": "Chambre d'amis", "liaisons": ["bureau", "cuisine"], "plan": { "x": 8, "y": 0, "l": 4, "h": 4 },
       "elements": [
         { "id": "chambre-valise", "nom": "Valise", "type": "valise", "zone": { "x": 8, "y": 60, "l": 28, "h": 22 } },
         { "id": "chambre-chevet", "nom": "Table de chevet", "type": "chevet", "zone": { "x": 62, "y": 30, "l": 18, "h": 22 } },
         { "id": "chambre-armoire", "nom": "Armoire", "type": "armoire", "zone": { "x": 80, "y": 8, "l": 16, "h": 50 } }
       ] },
-    { "id": "salon", "nom": "Salon", "description": "Le salon où l'on a dîné : piano fermé, petit Corot au mur, bouquet fané sur le guéridon.",
-      "liaisons": ["hall", "bibliotheque", "serre"], "plan": { "x": 0, "y": 4, "l": 4, "h": 4 },
+    { "id": "salon", "nom": "Salon", "liaisons": ["hall", "bibliotheque", "serre"], "plan": { "x": 0, "y": 4, "l": 4, "h": 4 },
       "elements": [
         { "id": "salon-gueridon", "nom": "Guéridon", "type": "gueridon", "zone": { "x": 40, "y": 45, "l": 20, "h": 20 } },
         { "id": "salon-canape", "nom": "Canapé", "type": "canape", "zone": { "x": 8, "y": 60, "l": 40, "h": 25 } },
         { "id": "salon-piano", "nom": "Piano", "type": "piano", "zone": { "x": 62, "y": 10, "l": 32, "h": 28 } }
       ] },
-    { "id": "hall", "nom": "Hall", "description": "Dallage noir et blanc, horloge qui retarde, porte-manteau chargé de pardessus mouillés.",
-      "depart": true, "liaisons": ["salon", "cuisine", "bureau"], "plan": { "x": 4, "y": 4, "l": 4, "h": 4 },
+    { "id": "hall", "nom": "Hall", "depart": true, "liaisons": ["salon", "cuisine", "bureau"], "plan": { "x": 4, "y": 4, "l": 4, "h": 4 },
       "elements": [
         { "id": "hall-portemanteau", "nom": "Porte-manteau", "type": "portemanteau", "zone": { "x": 6, "y": 10, "l": 16, "h": 50 } },
         { "id": "hall-console", "nom": "Console", "type": "console", "zone": { "x": 40, "y": 15, "l": 30, "h": 18 } },
         { "id": "hall-tapis", "nom": "Tapis", "type": "tapis", "zone": { "x": 25, "y": 55, "l": 50, "h": 30 } }
       ] },
-    { "id": "cuisine", "nom": "Cuisine", "description": "Le royaume de Mme Roux : fourneau toujours chaud, buffet aux confitures, table marquée de couteaux.",
-      "liaisons": ["hall", "chambre-amis"], "plan": { "x": 8, "y": 4, "l": 4, "h": 4 },
+    { "id": "cuisine", "nom": "Cuisine", "liaisons": ["hall", "chambre-amis"], "plan": { "x": 8, "y": 4, "l": 4, "h": 4 },
       "elements": [
         { "id": "cuisine-fourneau", "nom": "Fourneau", "type": "fourneau", "zone": { "x": 8, "y": 10, "l": 30, "h": 28 } },
         { "id": "cuisine-buffet", "nom": "Buffet", "type": "buffet", "zone": { "x": 62, "y": 8, "l": 32, "h": 34 } },
         { "id": "cuisine-table", "nom": "Table", "type": "table", "zone": { "x": 30, "y": 52, "l": 40, "h": 28 } }
       ] },
-    { "id": "serre", "nom": "Serre", "description": "Verre embué, terre humide, et les grandes digitales pourpres dont Auguste était si fier.",
-      "liaisons": ["salon"], "plan": { "x": 0, "y": 8, "l": 4, "h": 3 },
+    { "id": "serre", "nom": "Serre", "liaisons": ["salon"], "plan": { "x": 0, "y": 8, "l": 4, "h": 3 },
       "elements": [
         { "id": "serre-etabli", "nom": "Établi", "type": "etabli", "zone": { "x": 10, "y": 20, "l": 40, "h": 25 } },
         { "id": "serre-pots", "nom": "Pots de fleurs", "type": "pots", "zone": { "x": 60, "y": 55, "l": 30, "h": 25 } },
