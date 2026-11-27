@@ -12,6 +12,7 @@ Ressources Cloudflare du jeu : nom `evarysth-jeu-…` (Pages `evarysth-jeu`, Wor
 - **Code** : front sans compilation dans `site/` (Pages) ; relais `functions/api/` ; Worker `worker/src/` (un module par
   lot, routes déclarées par `export const routes`) ; logique de jeu en fonctions pures (`worker/src/moteur/`), testables
   sans Cloudflare ; `partie.js` (Durable Object) et `index.js` seuls importent `cloudflare:*`.
+- **IA** : `docs/ia.md` (fournisseurs, modèle, plafonds, garde-fous) ; module `worker/src/ia/`.
 - **Base** : migrations `worker/migrations/NNNN_nom.sql` (jamais modifier une migration publiée, en ajouter une).
 - **Tests** : `cd jeu && node --test` (sans dépendance), workflow « Jeu (tests et déploiement) » sur chaque PR.
   Local : `npx wrangler@4.153.0 dev` dans `worker/` (sans le bloc `[ai]`, l'IA distante demande un jeton).

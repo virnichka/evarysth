@@ -2,6 +2,7 @@
 // - contextePersonnage : ce que ce personnage sait (jamais la vérité complète, jamais le secret d'un autre) ;
 // - contexteRecit : ce que le personnage d'un joueur a vu ou appris pendant le tour ;
 // - contexteJugement / contexteRevelation : après la clôture des votes seulement (la vérité y figure).
+// `appel` ({ partie, compte }) ne sert qu'au décompte des plafonds d'IA : le module ia ne l'envoie jamais au modèle.
 import { index, nomDe, nomLieu, pseudoDe, joueursActifs, joueurDuPersonnage } from "./commun.js";
 
 export const MEMOIRE_MAX = 6;
@@ -44,6 +45,7 @@ export function contextePersonnage(etat, scenario, personnageId, compteId, optio
     bavard: etat.reglages.difficulte === "facile",
     tour: etat.tour,
     nbTours: etat.nbTours,
+    appel: { partie: etat.partieId, compte: compteId },
   };
 }
 
@@ -74,6 +76,7 @@ export function contexteRecit(etat, scenario, compteId) {
     croises,
     faits,
     evenements: [],
+    appel: { partie: etat.partieId, compte: compteId },
   };
 }
 
@@ -99,6 +102,7 @@ export function contexteJugement(etat, scenario, compteId, sujet = "justificatio
   return {
     type: sujet,
     bareme: 5,
+    appel: { partie: etat.partieId, compte: compteId },
     ton: etat.reglages.ton,
     verite: { coupable: nomDe(scenario, scenario.verite.coupable), mobile: scenario.verite.mobile, modeOperatoire: scenario.verite.modeOperatoire },
     joueur: resumeJoueur(etat, scenario, j),
@@ -114,6 +118,7 @@ export function contexteRevelation(etat, scenario) {
   const coupable = joueurDuPersonnage(etat, v.coupable);
   return {
     type: "revelation",
+    appel: { partie: etat.partieId, compte: "" },
     ton: etat.reglages.ton,
     titre: etat.titre,
     coupable: { nom: nomDe(scenario, v.coupable), joueur: coupable ? pseudoDe(coupable) : null },
