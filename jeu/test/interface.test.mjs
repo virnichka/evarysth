@@ -81,7 +81,7 @@ test("la fausse API suit le contrat (vue joueur, actions, vote, révélation)", 
   t("PATCH", "/api/moi", { pseudo: "Julie" });
   const vue = t("GET", "/api/parties/K7RX/etat").donnees;
   for (const k of Object.keys(exemple)) assert.ok(k in vue, `vueJoueur.${k}`);
-  for (const k of ["partie", "moi", "vote"]) for (const c of Object.keys(exemple[k])) assert.ok(c in vue[k], `vueJoueur.${k}.${c}`);
+  for (const k of ["partie", "moi", "plan", "vote"]) for (const c of Object.keys(exemple[k])) assert.ok(c in vue[k], `vueJoueur.${k}.${c}`);
   for (const l of vue.plan.lieux) assert.equal(l.elements.length > 0, l.explore, `éléments listés seulement une fois la pièce explorée (${l.id})`);
   const ferme = t("POST", "/api/parties/K7RX/actions", { type: "deplacer", lieu: "bureau" });
   assert.equal(ferme.statut, 409);

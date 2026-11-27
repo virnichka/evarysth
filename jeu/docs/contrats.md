@@ -114,12 +114,13 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
   "partie": { "id": "K7RX", "titre": "Le Manoir Grévin", "etat": "en_cours", "phase": "jeu", "tour": 2, "nbTours": 3,
               "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null,
               "rythme": "auto", "hote": false },
-  "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "actionsRestantes": 2,
+  "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "site": "manoir", "actionsRestantes": 2,
            "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
            "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
   "plan": { "l": 12, "h": 11, "theme": "illustre",
-            "lieux": [ { "id": "hall", "nom": "Hall", "plan": { "x": 4, "y": 4, "l": 4, "h": 4 }, "liaisons": ["salon"],
+            "sites": [ { "id": "manoir", "nom": "Le manoir", "description": null, "l": 12, "h": 11, "entree": "hall" } ],
+            "lieux": [ { "id": "hall", "nom": "Hall", "site": "manoir", "plan": { "x": 4, "y": 4, "l": 4, "h": 4 }, "liaisons": ["salon"],
                          "explore": true, "verrouille": false,
                          "elements": [ { "id": "hall-console", "nom": "Console", "type": "console", "zone": { "x": 40, "y": 15, "l": 30, "h": 18 }, "fouille": false } ] } ] },
   "presents": [ { "id": "albert", "nom": "Albert", "lieu": "hall", "joueur": null },
@@ -135,6 +136,12 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
 
 Noms : tous les textes et noms de la vue (`nom` des personnages, présentations, `sait`, indices, journal, révélation)
 arrivent repères remplacés ; un rôle joué porte l'identité de son joueur (`moi.identite` : `null` hors `fiche.identites`).
+
+Sites : `plan.sites` liste les lieux principaux dans l'ordre du scénario (`l`, `h` : taille de leur plan ; `entree` :
+salle d'arrivée), `plan.lieux[].site` et `moi.site` les relient ; un scénario sans `sites` a un seul site implicite
+`principal` (`nom: null`, taille `plan.l` × `plan.h`). `deplacer` vers une salle d'un autre site passe par son entrée
+(1 action) ; le résultat porte alors `site` (id du site d'arrivée) et un texte qui le nomme. Voisinage et sites :
+`sitesDe`, `siteDe`, `voisins` (`site/commun/contrat.js`).
 
 Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'IA n'est visible que dans la pièce du joueur
 (ou à sa dernière position vue) ; `personnages` est la distribution publique du décor (tous les personnages, sans
