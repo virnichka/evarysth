@@ -76,9 +76,10 @@ l'admin) ;
 `PUT /api/admin/scenarios/:scenario[?visibilite=prive|hotes|public]` (scénario complet, validé par le schéma puis le
 vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à la création) → `{ scenario: { id, fiche, visibilite } }`
 (400 `requete_invalide` avec les erreurs dans `details`) ;
-`GET /api/admin/ia` (`{ jour, fournisseur, modele, appels, secours, coutEstime, plafonds, parFournisseur }` : `coutEstime` en
-neurones Workers AI du jour ; `parFournisseur` = `[ { fournisseur, appels, jetonsEntree, jetonsSortie, coutEstime, unite, parties } ]`,
-`unite` : `neurones`, `euros` ou `aucune` ; `fournisseur: "secours"` compte les réponses servies sans IA).
+`GET /api/admin/ia` (`{ jour, fournisseur, modele, appels, secours, neurones, coutEstime, plafonds, parFournisseur }` :
+`coutEstime` en euros (estimation, Workers AI compté comme hors quota gratuit), `neurones` = neurones Workers AI du jour ;
+`parFournisseur` = `{ "workers-ai": { appels, jetonsEntree, jetonsSortie, neurones, coutEstime, parties }, … }`, la clé
+`secours` comptant les réponses servies sans IA).
 
 ### Jeu (lot B, relayé au Durable Object)
 
