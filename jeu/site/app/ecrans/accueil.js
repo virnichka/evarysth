@@ -7,7 +7,7 @@ const ETATS = { en_cours: "En cours", attente: "En attente", finie: "Terminée",
 
 export function ligneDePartie(p) {
   const detail = p.etat === "en_cours"
-    ? `Tour ${p.tour} sur ${p.nbTours}${p.phase === "vote" ? " · vote ouvert" : p.prochainTourLe ? ` · suite ${quand(p.prochainTourLe)}` : ""}`
+    ? `${p.tour ? `Tour ${p.tour} sur ${p.nbTours}` : p.nbTours ? `${p.nbTours} tours` : "Partie lancée"}${p.phase === "vote" ? " · vote ouvert" : p.prochainTourLe ? ` · suite ${quand(p.prochainTourLe)}` : ""}`
     : p.etat === "attente" ? `${p.nbInscrits} inscrit${p.nbInscrits > 1 ? "s" : ""} · hôte : ${p.hote?.pseudo || "?"}` : `Code ${p.id}`;
   return h("li", {}, lien(`/partie/${p.id}`, { class: "ligne" },
     h("div", { class: "ligne-texte" }, h("b", {}, p.titre), h("span", {}, detail)),

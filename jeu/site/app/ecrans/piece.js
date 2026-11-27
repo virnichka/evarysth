@@ -2,7 +2,7 @@
 import { h, vider, mouvementReduit } from "../dom.js";
 import { post } from "../api.js";
 import { lien, annonce, texteErreur, icone } from "../ui.js";
-import { chargerPartie, cadre, memoriserVue, distribution } from "./partie.js";
+import { chargerPartie, cadre, memoriserVue, distribution, autresPresents } from "./partie.js";
 
 export function carteIndice(indice, { deplie = false } = {}) {
   return h("article", { class: ["parchemin", "resultat", deplie && "indice-deplie"], role: "status" },
@@ -51,7 +51,7 @@ export async function piece(ctx) {
     };
 
     const dist = distribution(vue);
-    const presents = (vue.presents || []).filter((p) => p.lieu === vue.moi.lieu);
+    const presents = autresPresents(vue).filter((p) => p.lieu === vue.moi.lieu);
     corps.append(
       h("div", { class: "piece-entete" }, lien(`/partie/${id}/plan`, { class: "btn discret petit" }, icone("retour"), "Plan"),
         h("span", { class: "doux petit" }, lieu?.elements?.length ? "Touchez un meuble pour le fouiller." : "")),
