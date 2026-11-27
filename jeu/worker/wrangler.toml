@@ -17,7 +17,7 @@ IA_DELAI_MS = "12000"                         # délai maximal d'un appel, puis 
 EMAIL_FROM = "jeu@evarysth.fr"
 EMAIL_NOM = "Evarysth — Enquêtes"
 # "test" : e-mails envoyés aux seuls comptes admin (les autres sont journalisés et ignorés) ; "ouvert" : envoi normal.
-EMAIL_MODE = "test"
+EMAIL_MODE = "ouvert"
 SITE_URL = "https://jeu.evarysth.fr"
 
 [[d1_databases]]
