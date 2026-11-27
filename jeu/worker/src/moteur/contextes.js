@@ -5,6 +5,9 @@
 // `appel` ({ partie, compte }) ne sert qu'au décompte des plafonds d'IA : le module ia ne l'envoie jamais au modèle.
 import { index, nomDe, nomLieu, pseudoDe, joueursActifs, joueurDuPersonnage } from "./commun.js";
 
+/** Pseudo à citer à côté du personnage ; `null` si le joueur incarne son rôle sous sa propre identité (même nom). */
+const appel = (j) => (j.identite && !j.parti ? null : pseudoDe(j));
+
 export const MEMOIRE_MAX = 6;
 const court = (t, n = 160) => (t && t.length > n ? t.slice(0, n - 1) + "…" : t || "");
 
@@ -36,7 +39,7 @@ export function contextePersonnage(etat, scenario, personnageId, compteId, optio
     },
     temoin: faitsTemoins(scenario, personnageId),
     lieu: nomLieu(scenario, etat.pnj[personnageId]?.lieu),
-    interlocuteur: j ? { pseudo: pseudoDe(j), personnage: nomDe(scenario, j.personnage), presentation: index(scenario).personnages.get(j.personnage)?.presentation } : null,
+    interlocuteur: j ? { pseudo: appel(j), personnage: nomDe(scenario, j.personnage), presentation: index(scenario).personnages.get(j.personnage)?.presentation } : null,
     memoire: (etat.memoires[cle] || []).slice(-MEMOIRE_MAX),
     indiceMontre: ind ? { id: ind.id, nom: ind.nom, texte: ind.texte } : null,
     cede: [...cedes],
@@ -62,7 +65,7 @@ export function contexteRecit(etat, scenario, compteId) {
   for (const s of tc.special) faits.push(s);
   const croises = tc.croises.map((pid) => {
     const autre = joueurDuPersonnage(etat, pid);
-    return autre ? `${nomDe(scenario, pid)} (${pseudoDe(autre)})` : nomDe(scenario, pid);
+    return autre && appel(autre) ? `${nomDe(scenario, pid)} (${appel(autre)})` : nomDe(scenario, pid);
   });
   if (croises.length) faits.push(`Vous avez croisé ${croises.join(", ")}.`);
   faits.push(`Vous finissez le tour dans la pièce « ${nomLieu(scenario, j.lieu)} ».`);
@@ -71,7 +74,7 @@ export function contexteRecit(etat, scenario, compteId) {
     ton: etat.reglages.ton,
     tour: etat.tour,
     nbTours: etat.nbTours,
-    joueur: { pseudo: pseudoDe(j), personnage: nomDe(scenario, j.personnage) },
+    joueur: { pseudo: appel(j), personnage: nomDe(scenario, j.personnage) },
     lieu: nomLieu(scenario, j.lieu),
     croises,
     faits,
@@ -121,7 +124,7 @@ export function contexteRevelation(etat, scenario) {
     appel: { partie: etat.partieId, compte: "" },
     ton: etat.reglages.ton,
     titre: etat.titre,
-    coupable: { nom: nomDe(scenario, v.coupable), joueur: coupable ? pseudoDe(coupable) : null },
+    coupable: { nom: nomDe(scenario, v.coupable), joueur: coupable ? appel(coupable) : null },
     mobile: v.mobile,
     modeOperatoire: v.modeOperatoire,
     joueurs: etat.ordre.map((c) => resumeJoueur(etat, scenario, etat.joueurs[c])),

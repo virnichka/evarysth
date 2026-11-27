@@ -3,6 +3,7 @@
 import { LIMITES } from "../../../site/commun/contrat.js";
 import { choisir } from "./alea.js";
 import { index, refuser, observer, possede, indiceDisponible, pseudoDe, nomDe } from "./commun.js";
+import { nomComplet } from "./identites.js";
 import { contextePersonnage, MEMOIRE_MAX } from "./contextes.js";
 
 const texte = (v, max, nom) => {
@@ -182,7 +183,7 @@ function echangerIndice(etat, scenario, j, d, donner) {
   if (donner) j.indices.splice(i, 1);
   if (!possede(a, d.indice)) a.indices.push({ id: d.indice, origine: donner ? "donne" : "montre", tour: etat.tour, de: j.compteId });
   const nom = index(scenario).indices.get(d.indice)?.nom ?? d.indice;
-  a.tourCourant.appris.push(`${pseudoDe(j)} vous a ${donner ? "donné" : "montré"} : ${nom}.`);
+  a.tourCourant.appris.push(`${j.identite && !j.parti ? nomComplet(j.identite) : pseudoDe(j)} vous a ${donner ? "donné" : "montré"} : ${nom}.`);
   return { indice: d.indice, a: a.compteId, donne: donner };
 }
 

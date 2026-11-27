@@ -451,3 +451,60 @@ test("routes de jeu : participation vérifiée dans D1, erreurs du contrat", asy
   await assert.rejects(appel("GET /api/parties/:id/revelation", "c_a"), (x) => x.code === "interdit");
   await assert.rejects(appel("POST /api/parties/:id/indices/:indice/donner", "c_a", { params: { indice: "rien" }, corps: { a: "c_b" } }), (x) => x.code === "action_impossible" || x.code === "introuvable");
 });
+
+/** Variante à identités réelles de l'exemple : noms des rôles jouables remplacés par des repères, un accord. */
+function exempleIdentites() {
+  const s = exemple();
+  const id = { lea: ["Léa", "f", "la cousine"], tom: ["Tom", "m", "le frère"], zoe: ["Zoé", "f", "la voisine"] };
+  let t = JSON.stringify({ ...s, personnages: undefined });
+  for (const [pid, [n]] of Object.entries(id)) for (const x of new Set([n, n.toLowerCase()])) if (x !== pid) t = t.replaceAll(x, `{${pid}.prenom}`);
+  const r = JSON.parse(t);
+  r.fiche.identites = true;
+  r.personnages = s.personnages.map((p) => {
+    let q = JSON.stringify({ ...p, id: undefined, nom: undefined });
+    for (const [pid, [n]] of Object.entries(id)) for (const x of new Set([n, n.toLowerCase()])) if (x !== pid) q = q.replaceAll(x, `{${pid}.prenom}`);
+    q = JSON.parse(q);
+    const i = id[p.id];
+    return { id: p.id, nom: p.nom, ...(i ? { identite: { prenom: i[0], genre: i[1] }, role: i[2] } : {}), ...q };
+  });
+  r.personnages[0].presentation = "{lea:Le cousin|La cousine}, gourmand{lea:|e}.";
+  return r;
+}
+
+test("identités réelles : repères, accords, noms des joueurs dans la vue ; vérificateur des repères", async () => {
+  const { remplacer, tableIdentites, personnaliser } = await import("../worker/src/moteur/identites.js");
+  const { verifierScenario } = await import("../worker/src/scenario/verifier.js");
+  const s = exempleIdentites();
+  const v0 = verifierScenario(s);
+  assert.ok(v0.ok, v0.erreurs.join("\n"));
+  const table = tableIdentites(s, new Map([["lea", { prenom: "Paul", nom: "Martin", genre: "m" }]]));
+  assert.equal(remplacer("{lea} · {lea.prenom} · {lea.nom} · {lea:il|elle} · {tom:il|elle} · {x} · a{2}", table), "Paul Martin · Paul · Martin · il · il · {x} · a{2}");
+  assert.equal(JSON.stringify(personnaliser(exemple())), JSON.stringify(exemple()), "sans repère : contenu identique");
+
+  const joueurs = [{ compteId: "c_a", pseudo: "Julie", identite: { prenom: "Claire", nom: "Durand", genre: "f" } },
+    { compteId: "c_b", pseudo: "Marc", identite: { prenom: "Paul", nom: "", genre: "m" } }];
+  const p = partieSimulee({ joueurs, scenario: s });
+  ok(await p.d.initialiser({ partie: { id: "K7RX", titre: "x" }, scenario: s, joueurs, reglages: p.reglages, maintenant: T0, graine: 7 }));
+  const etat = p.d.exporter().etat;
+  const qui = (pid) => joueurs.find((j) => etat.joueurs[j.compteId].personnage === pid);
+  const coupable = qui("lea");
+  const vue = ok(await p.d.vue(coupable.compteId));
+  const nomCoupable = [coupable.identite.prenom, coupable.identite.nom].filter(Boolean).join(" ");
+  assert.deepEqual(vue.moi.identite, coupable.identite);
+  assert.equal(vue.moi.personnage.nom, nomCoupable);
+  assert.equal(vue.moi.personnage.presentation, coupable.identite.genre === "f" ? "La cousine, gourmande." : "Le cousin, gourmand.");
+  const autre = joueurs.find((j) => j !== coupable);
+  const rolesAutre = etat.joueurs[autre.compteId].personnage;
+  assert.equal(vue.personnages.find((x) => x.id === rolesAutre).nom, [autre.identite.prenom, autre.identite.nom].filter(Boolean).join(" "));
+  const libre = ["tom", "zoe"].find((x) => x !== rolesAutre);
+  assert.equal(vue.personnages.find((x) => x.id === libre).nom, exemple().personnages.find((x) => x.id === libre).nom, "rôle libre : nom par défaut");
+  assert.ok(!JSON.stringify(vue).includes("{lea"), "aucun repère dans la vue");
+
+  // Vérificateur : repère inconnu, accord sans genre, nom en dur d'un rôle jouable.
+  const m = exempleIdentites();
+  m.indices[0].texte = "Une miette près de {inconnu} et {mamie:lui|elle}. Léa était là.";
+  const e = verifierScenario(m).erreurs.join("\n");
+  assert.match(e, /repère inconnu « \{inconnu\} »/);
+  assert.match(e, /accord « \{mamie:lui\|elle\} » sur un personnage sans genre/);
+  assert.match(e, /nom du rôle jouable « lea » écrit en dur/);
+});

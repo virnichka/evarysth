@@ -40,7 +40,7 @@ export function vueJoueur(etat, scenario, compteId) {
       voteLimite: voteOuvert ? etat.prochainTourLe : null,
     },
     moi: {
-      compteId, pseudo: pseudoDe(j), lieu: j.lieu, actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,
+      compteId, pseudo: pseudoDe(j), identite: j.identite ?? null, lieu: j.lieu, actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,
       personnage: {
         id: p.id, nom: p.nom, presentation: p.presentation, role: estCoupable ? "coupable" : "suspect",
         sait, objectifSecret: p.objectifSecret ?? null,
