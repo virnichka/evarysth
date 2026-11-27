@@ -17,5 +17,12 @@ Ressources Cloudflare du jeu : nom `evarysth-jeu-…` (Pages `evarysth-jeu`, Wor
   secrets tirés par le Worker lui-même (clé des liens de désinscription) dans la table `configuration`.
 - **Tests** : `cd jeu && node --test` (sans dépendance), workflow « Jeu (tests et déploiement) » sur chaque PR.
   Local : `npx wrangler@4.153.0 dev` dans `worker/` (sans le bloc `[ai]`, l'IA distante demande un jeton).
+- **Test de bout en bout** : `node outils/e2e.mjs` (job `e2e` de `jeu.yml`, < 5 min ; `--garder` laisse le banc ouvert,
+  `E2E_VERBEUX=1` montre les journaux). Banc local : Worker (`wrangler dev`, config générée sans `[ai]`, `IA_FOURNISSEUR=simulee`,
+  `EMAIL_MODE=console` : le code de connexion se lit dans le journal du Worker, mode refusé si `BREVO_API_KEY` existe ;
+  `MODE_TEST=1` : horloge `POST /api/test/avancer`, 404 sans elle) + Pages (`wrangler pages dev site`, liaison `API`) + D1
+  migré + `scenarios/exemple.json`. Parcours (`outils/e2e-parcours.mjs`, Playwright, hôte et ami en 360 × 780) : Soirée
+  complète jusqu'à la révélation, puis partie de 3 jours menée par la seule tâche planifiée ; échoue sur une erreur de
+  console ou si une réponse servie avant la révélation contient la vérité du scénario.
 - **Déploiement** : chaque push sur `main` touchant `jeu/` (workflow `jeu.yml`). Secrets : coffres Cloudflare / GitHub.
 - Textes en français, ton du jeu ; docs au présent, sans journal de chantier.

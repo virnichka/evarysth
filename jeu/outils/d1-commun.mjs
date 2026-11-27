@@ -18,14 +18,15 @@ export function sql(v) {
 
 /** Exécute une requête (`--local` : base de `wrangler dev`, sinon `--remote`) ; `--command` si elle tient, sinon `--file`. */
 export function executer(requete, { local = false } = {}) {
-  const cible = local ? "--local" : "--remote";
+  // Banc de test (outils/e2e.mjs) : configuration et état locaux à part, passés par l'environnement.
+  const cible = local ? ["--local", ...(process.env.JEU_D1_CONFIG ? ["-c", process.env.JEU_D1_CONFIG, "--persist-to", process.env.JEU_D1_ETAT] : [])] : ["--remote"];
   let dossier = null, args;
   if (Buffer.byteLength(requete) < 100_000) {
-    args = ["-y", WRANGLER, "d1", "execute", BASE, cible, "--command", requete];
+    args = ["-y", WRANGLER, "d1", "execute", BASE, ...cible, "--command", requete];
   } else {
     dossier = mkdtempSync(join(tmpdir(), "evj-"));
     writeFileSync(join(dossier, "requete.sql"), requete);
-    args = ["-y", WRANGLER, "d1", "execute", BASE, cible, "--file", join(dossier, "requete.sql")];
+    args = ["-y", WRANGLER, "d1", "execute", BASE, ...cible, "--file", join(dossier, "requete.sql")];
   }
   try {
     const r = spawnSync("npx", args, { cwd: WORKER, stdio: "inherit" });

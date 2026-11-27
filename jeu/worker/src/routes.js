@@ -9,6 +9,7 @@ import * as parties from "./parties.js";
 import * as jeu from "./jeu.js";
 import * as ia from "./ia/routes.js";
 import * as alertes from "./alertes.js";
+import * as essai from "./test.js";
 
 export const MODULES = { sante, comptes, parties, jeu, ia, alertes };
 
@@ -46,6 +47,10 @@ export async function traiter(request, env, ctx) {
   if (!url.pathname.startsWith("/api/")) return erreur("introuvable", "Adresse inconnue");
   const methode = request.method === "HEAD" ? "GET" : request.method;
   if (methode !== "GET" && !memeOrigine(request)) return erreur("interdit", "Origine refusée");
+  if (url.pathname === "/api/test/avancer") {
+    if (!essai.actif(env)) return erreur("introuvable", "Adresse inconnue");
+    try { return await essai.avancer(request, env); } catch (e) { console.error("test/avancer", e?.stack || e); return erreur("erreur_serveur", "Erreur interne"); }
+  }
 
   let trouvee = null, params = {}, autreMethode = false;
   for (const r of TABLE) {
