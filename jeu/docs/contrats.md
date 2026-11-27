@@ -38,35 +38,41 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 
 | Route | Corps | Réponse |
 |---|---|---|
-| `POST /api/auth/code` | `{ email }` | 204 (même réponse que l'adresse existe ou non) ; 429 au-delà de 3 envois/h |
+| `POST /api/auth/code` | `{ email }` | 204 (même réponse que l'adresse existe ou non) ; 429 au-delà de 3 envois/h par adresse ou 20/h par IP |
 | `POST /api/auth/verifier` | `{ email, code }` | `{ compte }` + cookie de session (90 j) ; 400 `code_invalide` / `code_expire` |
 | `POST /api/auth/deconnexion` | — | 204, cookie effacé |
 | `GET /api/moi` | — | `{ compte }` |
 | `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
-| `DELETE /api/moi` | — | 204 ; compte, sessions et participations supprimés |
+| `DELETE /api/moi` | — | 204 ; compte, sessions, participations et parties non lancées supprimés ; dans une partie lancée, le compte devient « Joueur parti » (e-mail effacé) |
 
-`compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie.
+`compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie
+(409 `conflit` sinon, au changement de pseudo comme en rejoignant). Le compte est créé à la première vérification d'un code.
 
 ### Parties (lot A)
 
 | Route | Corps | Réponse |
 |---|---|---|
-| `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement) |
+| `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement ; scénarios publics, partagés entre hôtes ou à soi) |
 | `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
-| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` | `{ partie: resumePartie }` |
+| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
 | `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) |
 | `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote } ] }` |
 | `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` |
 | `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
-| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` |
+| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits ou un inscrit sans pseudo |
 
 `resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
-`id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>`.
+`id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>` (casse indifférente).
+L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
 
 ### Administration (lots A et C)
 
-`GET|POST /api/admin/hotes` (`{ email }`), `DELETE /api/admin/hotes/:compte`, `POST /api/admin/parties/:id/arreter`,
-`PUT /api/admin/scenarios/:scenario` (scénario complet, validé par le schéma puis le vérificateur, stocké dans D1),
+`GET /api/admin/hotes` → `{ hotes: [ { id, email, pseudo, role } ] }` ; `POST /api/admin/hotes` `{ email }` → `{ hote }`
+(compte créé au besoin) ; `DELETE /api/admin/hotes/:compte` → 204 (rôle joueur ; 403 pour un admin) ;
+`POST /api/admin/parties/:id/arreter` → `{ partie }` (état `arretee`) ;
+`PUT /api/admin/scenarios/:scenario[?visibilite=prive|hotes|public]` (scénario complet, validé par le schéma puis le
+vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à la création) → `{ scenario: { id, fiche, visibilite } }`
+(400 `requete_invalide` avec les erreurs dans `details`) ;
 `GET /api/admin/ia` (`{ jour, appels, coutEstime, plafonds, parFournisseur }`).
 
 ### Jeu (lot B, relayé au Durable Object)
@@ -128,7 +134,8 @@ titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail } ] }`.
 Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par le Worker, seule à écrire l'état de jeu
 (stockage SQLite du Durable Object). Méthodes :
 
-- `initialiser({ partie, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })` → `{ prochainTourLe }` ;
+- `initialiser({ partie: { id, titre, scenario, hoteId }, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })`
+  → `{ prochainTourLe }` (`scenario` : contenu complet ; `reglages` : ceux de `resumePartie`) ;
 - `vue(compteId)` → `vueJoueur` ;
 - `agir(compteId, demande)` → `{ resultat, vue }`, où `demande` reprend le corps des routes de jeu avec `{ route, … }` ;
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
@@ -156,8 +163,10 @@ le jeu reste jouable. `iaSimulee()` sert aux tests.
 
 ## E-mails (lots A et F)
 
-Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAIL_FROM`. Un seul module
-`worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })`. E-mails : code de connexion, lancement de partie,
+Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAIL_FROM` / `env.EMAIL_NOM`. Un seul module
+`worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })` → `{ envoye }` (lève `ErreurApi` si la clé manque ou
+si Brevo refuse). `env.EMAIL_MODE` : `test` (défaut) = envoi aux seuls comptes `admin`, les autres sont journalisés et
+ignorés sans erreur ; `ouvert` = envoi normal ; `console` = développement local, contenu journalisé. E-mails : code de connexion, lancement de partie,
 récit du tour (au plus un par jour et par partie, lien de désinscription signé).
 
 ## Thème (lot D)
