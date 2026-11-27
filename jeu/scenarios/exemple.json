@@ -32,10 +32,13 @@
       "secours": { "defaut": ["Je n'ai rien vu, moi."], "esquive": ["Pourquoi tu me demandes ça ?"], "indices": { "miettes-banc": "Ces miettes ? Bon, d'accord, c'était moi." } } },
     { "id": "tom", "nom": "Tom", "presentation": "Le frère, distrait.", "jouable": true, "caractere": "Lent, poli.",
       "sait": ["Il a entendu quelqu'un sortir au jardin vers 15 h 30."], "objectifSecret": "Retrouver le gâteau.", "emploiDuTemps": { "1": "entree" },
-      "secours": { "defaut": ["J'étais dans l'entrée, je lisais."] } },
+      "secours": { "defaut": ["J'étais dans l'entrée, je lisais."], "esquive": ["Je n'en sais pas plus."] } },
+    { "id": "zoe", "nom": "Zoé", "presentation": "La voisine, venue pour le goûter.", "jouable": true, "caractere": "Curieuse, posée.",
+      "sait": ["Elle est arrivée à 15 h 45 par le jardin."], "objectifSecret": "Savoir qui a mangé le gâteau.", "emploiDuTemps": { "1": "jardin" },
+      "secours": { "defaut": ["Je viens d'arriver, je ne sais rien."], "esquive": ["Demandez plutôt aux enfants."] } },
     { "id": "mamie", "nom": "Mamie", "presentation": "Elle a fait le gâteau.", "jouable": false, "caractere": "Douce, un peu sourde.",
       "sait": ["Le gâteau était entier à 15 h."], "emploiDuTemps": { "1": "cuisine" },
-      "secours": { "defaut": ["Mon pauvre gâteau…"] } }
+      "secours": { "defaut": ["Mon pauvre gâteau…"], "esquive": ["Comment ? Parlez plus fort."] } }
   ],
   "verite": {
     "coupable": "lea",
@@ -55,5 +58,5 @@
     { "id": "depart", "tour": 0, "texte": "Dimanche, 16 h. Le gâteau de Mamie a disparu de la table de la cuisine." },
     { "id": "tom-cuisine", "tour": 3, "texte": "Tom va se servir un verre d'eau à la cuisine.", "deplace": { "tom": "cuisine" } }
   ],
-  "garde": { "interdits": [{ "motifs": ["c'était moi", "j'ai mangé le gâteau"], "sauf": ["lea"] }] }
+  "garde": { "interdits": [{ "motifs": ["c'était moi", "j'ai mangé le gâteau"], "sauf": ["lea"] }, { "motifs": ["léa a mangé", "léa a pris le gâteau"] }] }
 }
