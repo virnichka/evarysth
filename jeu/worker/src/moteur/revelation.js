@@ -3,6 +3,13 @@ import { index, nomDe, nomLieu, pseudoDe, joueurDuPersonnage } from "./commun.js
 
 export const POINTS = Object.freeze({ bonCoupable: 3, objectif: 2, parJoueurTrompe: 2, noteMax: 5 });
 
+/** Début de la finale : plus d'action ni de vote pendant que la révélation s'écrit. */
+export function cloturer(etat) {
+  if (etat.etat !== "en_cours" || etat.revelation) return false;
+  etat.phase = "cloture";
+  return true;
+}
+
 export const tousOntVote = (etat) => {
   const actifs = etat.ordre.filter((c) => !etat.joueurs[c].parti);
   return actifs.length > 0 && actifs.every((c) => etat.votes[c]);

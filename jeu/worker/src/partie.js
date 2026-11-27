@@ -1,6 +1,6 @@
 // Durable Object « Partie » : une instance par partie, seule à modifier son état (lot B).
 // Appelé en RPC par le Worker (jeu.js, cron.js) ; méthodes et formes : jeu/docs/contrats.md, « Durable Object Partie ».
-// Ne fait que fournir le stockage (SQLite du Durable Object, accès synchrone) au déroulement (moteur/deroulement.js).
+// Ne fait que fournir le stockage (SQLite du Durable Object, accès synchrone) et l'alarme au déroulement (moteur/deroulement.js).
 import { DurableObject } from "cloudflare:workers";
 import { Deroulement } from "./moteur/deroulement.js";
 import { creerIA } from "./ia/index.js";
@@ -21,6 +21,7 @@ export class Partie extends DurableObject {
     this.deroulement = new Deroulement({
       stock, ia: creerIA(env), db: env.DB || null,
       apresTour: (partie, recits) => apresTour(env, partie, recits),
+      programmer: (ms) => (ms == null ? ctx.storage.deleteAlarm() : ctx.storage.setAlarm(ms)),
     });
   }
 
@@ -28,7 +29,11 @@ export class Partie extends DurableObject {
   vue(compteId) { return this.deroulement.vue(compteId); }
   agir(compteId, demande) { return this.deroulement.agir(compteId, demande); }
   journal(compteId) { return this.deroulement.journal(compteId); }
+  quitter(compteId) { return this.deroulement.quitter(compteId); }
+  /** Réservé à l'administration : jamais exposé à un joueur (l'état contient la vérité). */
   exporter() { return this.deroulement.exporter(); }
+  /** Alarme programmée à chaque échéance (tour, finale, récits en attente) ; la tâche planifiée reste un filet. */
+  alarm() { return this.deroulement.alarme(); }
   /** Appelé par la tâche planifiée quand le tour est échu ; renvoie la prochaine échéance (ms) ou null. */
   avancer(maintenant) { return this.deroulement.avancer(maintenant ?? Date.now()); }
 }

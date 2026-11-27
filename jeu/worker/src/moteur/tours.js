@@ -72,7 +72,7 @@ export function entrerDansLeTour(etat, scenario, k, { depuis }) {
  */
 export function avancerTour(etat, scenario, maintenant = Date.now()) {
   if (etat.etat !== "en_cours") refuser("action_impossible", "La partie est terminée.");
-  if (etat.tour >= etat.nbTours) return { fin: true, contextes: {} };
+  if (etat.tour >= etat.nbTours || etat.phase === "cloture") return { fin: true, contextes: {} };
   const contextes = {};
   for (const j of joueursActifs(etat)) contextes[j.compteId] = contexteRecit(etat, scenario, j.compteId);
   const precedente = etat.prochainTourLe;

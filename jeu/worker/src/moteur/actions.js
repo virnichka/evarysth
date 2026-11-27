@@ -18,6 +18,7 @@ function joueurEnJeu(etat, compteId) {
   const j = etat.joueurs[compteId];
   if (!j || j.parti) refuser("interdit", "Vous ne participez pas à cette partie.");
   if (etat.etat !== "en_cours") refuser("action_impossible", "La partie est terminée.");
+  if (etat.phase === "cloture") refuser("action_impossible", "La révélation se prépare… plus aucune action possible.");
   return j;
 }
 
@@ -248,3 +249,13 @@ export function agir(etat, scenario, compteId, demande, maintenant = Date.now())
   }
 }
 
+/** Le joueur quitte la partie (compte supprimé) : « Joueur parti », personnage conservé, plus rien ne lui est adressé. */
+export function quitter(etat, compteId) {
+  const j = etat.joueurs[compteId];
+  if (!j || j.parti) return false;
+  j.parti = true;
+  j.interrogatoire = null;
+  j.actions = 0;
+  delete etat.votes[compteId];
+  return true;
+}
