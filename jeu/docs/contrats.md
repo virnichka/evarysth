@@ -114,13 +114,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
   "partie": { "id": "K7RX", "titre": "Le Manoir Grévin", "etat": "en_cours", "phase": "jeu", "tour": 2, "nbTours": 3,
               "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null,
               "rythme": "auto", "hote": false },
-<<<<<<< HEAD
   "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "site": "manoir", "actionsRestantes": 2,
-           "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
-=======
-  "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "actionsRestantes": 2,
            "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect", "coupableDe": [],
->>>>>>> 38e9590 (Jeu, contrat : plusieurs crimes et vérités tirées au sort)
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
            "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
   "plan": { "l": 12, "h": 11, "theme": "illustre",
