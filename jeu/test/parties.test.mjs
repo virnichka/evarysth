@@ -319,3 +319,39 @@ test("Durable Object : erreur métier renvoyée { erreur }, réponse sans éché
   } finally { console.error = err; }
   assert.equal((await hote.get(`/api/parties/${p.id}`)).corps.inscrits[1].pseudo, "Joueur parti");
 });
+
+test("avec le vrai moteur du lot B : lancer → initialiser → GET /etat, puis suppression d'un joueur (quitter)", async () => {
+  const banc = creerBanc({ partieReelle: true });
+  await banc.scenario(exemple());
+  const hote = await banc.connecter("hote@exemple.test", { role: "hote", pseudo: "Hôtesse" });
+  const ami = await banc.connecter("ami@exemple.test", { pseudo: "Albert", ip: "203.0.113.100" });
+  const { corps: { partie: p } } = await hote.post("/api/parties", { ...REGLAGES_OK, duree: "soiree" });
+  assert.equal((await ami.post(`/api/parties/${p.id}/rejoindre`)).statut, 200);
+  const brevo = fauxBrevo();
+  let l;
+  try { l = await hote.post(`/api/parties/${p.id}/lancer`); } finally { brevo.restaurer(); }
+  assert.equal(l.statut, 200, JSON.stringify(l.corps));
+  assert.equal(l.corps.partie.etat, "en_cours");
+  assert.ok(Number.isFinite(l.corps.partie.prochainTourLe));
+  assert.equal(brevo.emails.length, 2, "e-mail de lancement à chaque inscrit");
+
+  for (const [c, moi] of [[hote, "Hôtesse"], [ami, "Albert"]]) {
+    const e = await c.get(`/api/parties/${p.id}/etat`);
+    assert.equal(e.statut, 200, JSON.stringify(e.corps));
+    assert.equal(e.corps.partie.id, p.id);
+    assert.equal(e.corps.moi.pseudo, moi);
+    assert.ok(e.corps.moi.personnage?.id, "personnage attribué");
+    assert.ok(!JSON.stringify(e.corps).includes('"verite"'));
+  }
+  assert.equal((await banc.client().get(`/api/parties/${p.id}/etat`)).statut, 401);
+  const intrus = await banc.connecter("intrus@exemple.test", { pseudo: "Intrus", ip: "203.0.113.101" });
+  assert.equal((await intrus.get(`/api/parties/${p.id}/etat`)).statut, 403);
+
+  // Un joueur supprime son compte : quitter() du vrai moteur, participation conservée, « Joueur parti » partout.
+  assert.equal((await ami.del("/api/moi")).statut, 204);
+  assert.ok(banc.env.PARTIE.appels.some((a) => a.methode === "quitter"));
+  assert.deepEqual((await hote.get(`/api/parties/${p.id}`)).corps.inscrits.map((i) => i.pseudo), ["Hôtesse", "Joueur parti"]);
+  const vue = await hote.get(`/api/parties/${p.id}/etat`);
+  assert.equal(vue.statut, 200);
+  assert.ok(!JSON.stringify(vue.corps).includes("Albert"), "l'ancien pseudo reste visible");
+});
