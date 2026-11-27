@@ -50,12 +50,32 @@ test("plan : liaisons réciproques, départ unique et ouvert, pièces accessible
   echoue(casse((s) => { lieu(s, "jardin").depart = true; }), /plusieurs pièces de départ/);
   echoue(casse((s) => { lieu(s, "entree").verrou = { indice: "assiette-vide" }; }), /pièce de départ .* verrouillée/);
   // Pièce isolée : inaccessible.
-  echoue(casse((s) => { s.lieux.push({ id: "cave", nom: "Cave", liaisons: [], elements: [] }); }), /pièce « cave » inaccessible/);
+  echoue(casse((s) => { s.lieux.push({ id: "cave", nom: "Cave", site: "maison", liaisons: [], elements: [] }); }), /pièce « cave » inaccessible/);
   // Clé enfermée dans la pièce qu'elle ouvre.
   echoue(casse((s) => { lieu(s, "jardin").verrou = { indice: "miettes-banc" }; }), /pièce « jardin » : sa clé « miettes-banc » est à l'intérieur/);
   // Clé ailleurs : valide.
   const ok = casse((s) => { lieu(s, "jardin").verrou = { indice: "assiette-vide" }; });
   assert.deepEqual(ok.erreurs, []);
+});
+
+test("sites : rattachement des salles, entrée unique, pas de liaison d'un site à l'autre, accès par l'entrée", () => {
+  echoue(casse((s) => { delete lieu(s, "fournil").site; }), /pièce « fournil » : site manquant/);
+  echoue(casse((s) => { lieu(s, "fournil").site = "kebab"; }), /pièce « fournil » : site inconnu « kebab »/);
+  echoue(casse((s) => { s.sites.push({ id: "kebab", nom: "Le kebab" }); }), /site « kebab » : aucune salle/);
+  echoue(casse((s) => { lieu(s, "fournil").entree = true; }), /site « boulangerie » : plusieurs salles d'entrée/);
+  echoue(casse((s) => { s.sites.push({ id: "maison", nom: "Bis" }); }), /site « maison » en double/);
+  echoue(casse((s) => { lieu(s, "boutique").liaisons.push("jardin"); lieu(s, "jardin").liaisons.push("boutique"); }), /liaison entre deux sites : « boutique » → « jardin »/);
+  echoue(casse((s) => { delete s.sites; }), /pièce « boutique » : site « boulangerie » alors que le scénario n'a pas de sites/);
+  // Entrée verrouillée par une clé rangée derrière elle : site entier inaccessible.
+  echoue(casse((s) => { lieu(s, "boutique").verrou = { indice: "ticket" }; }), /pièce « boutique » : sa clé « ticket » est à l'intérieur/);
+  echoue(casse((s) => { lieu(s, "boutique").verrou = { indice: "ticket" }; }), /pièce « fournil » inaccessible/);
+  // La preuve dans l'autre site : atteignable en changeant de site (1 action), jusqu'au fournil par l'entrée.
+  const ailleurs = casse((s) => { const m = indice(s, "miettes-banc"); m.lieu = "fournil"; m.element = "fournil-four"; });
+  assert.deepEqual(ailleurs.erreurs, []);
+  // Sans `sites` : un site implicite, comme avant.
+  const seul = casse((s) => { delete s.sites; s.lieux = s.lieux.filter((l) => !l.site || l.site === "maison"); for (const l of s.lieux) delete l.site;
+    s.indices = s.indices.filter((i) => i.id !== "ticket"); s.personnages = s.personnages.filter((p) => p.id !== "boulanger"); });
+  assert.deepEqual(seul.erreurs, []);
 });
 
 test("chronologie : personne à deux endroits à la même heure, retour dans le temps, minuit", () => {
@@ -82,7 +102,7 @@ test("indices suffisants pour chaque durée et difficulté, sans hasard", () => 
   // Indice de départ remis à un personnage qui n'est pas toujours joué : dépend de l'attribution.
   echoue(casse((s) => { const m = indice(s, "miettes-banc"); delete m.element; delete m.lieu; m.depart = ["mamie"]; }), /aucun indice vrai accusant/);
   // Budget d'actions trop court.
-  echoue(casse((s) => { s.regles.actionsParTour = 1; s.lieux.push({ id: "a", nom: "A", liaisons: ["jardin", "b"], elements: [] }, { id: "b", nom: "B", liaisons: ["a", "c"], elements: [] }, { id: "c", nom: "C", liaisons: ["b", "d"], elements: [] }, { id: "d", nom: "D", liaisons: ["c"], elements: [{ id: "d-x", nom: "X" }] }); lieu(s, "jardin").liaisons.push("a"); indice(s, "miettes-banc").element = "d-x"; indice(s, "miettes-banc").lieu = "d"; indice(s, "miettes-banc").apparition = { requiert: ["assiette-vide"] }; s.fiche.durees = ["3j"]; }), /preuve hors de portée/);
+  echoue(casse((s) => { s.regles.actionsParTour = 1; s.lieux.push({ id: "a", nom: "A", site: "maison", liaisons: ["jardin", "b"], elements: [] }, { id: "b", nom: "B", site: "maison", liaisons: ["a", "c"], elements: [] }, { id: "c", nom: "C", site: "maison", liaisons: ["b", "d"], elements: [] }, { id: "d", nom: "D", site: "maison", liaisons: ["c"], elements: [{ id: "d-x", nom: "X" }] }); lieu(s, "jardin").liaisons.push("a"); indice(s, "miettes-banc").element = "d-x"; indice(s, "miettes-banc").lieu = "d"; indice(s, "miettes-banc").apparition = { requiert: ["assiette-vide"] }; s.fiche.durees = ["3j"]; }), /preuve hors de portée/);
 });
 
 test("modes et joueurs annoncés jouables, garde-fous, réponses de secours", () => {
@@ -99,11 +119,14 @@ test("modes et joueurs annoncés jouables, garde-fous, réponses de secours", ()
 
 test("décor public : mêmes identifiants que le scénario", () => {
   const s = exemple();
-  const decor = { id: s.id, lieux: s.lieux.map(({ id, liaisons, verrou, elements }) => ({ id, liaisons, verrou, elements: elements.map((e) => ({ id: e.id })) })), personnages: s.personnages.map(({ id, nom, jouable }) => ({ id, nom, jouable })) };
+  const decor = { id: s.id, sites: s.sites, lieux: s.lieux.map(({ id, site, entree, liaisons, verrou, elements }) => ({ id, site, entree, liaisons, verrou, elements: elements.map((e) => ({ id: e.id })) })), personnages: s.personnages.map(({ id, nom, jouable }) => ({ id, nom, jouable })) };
   assert.deepEqual(comparerDecor(s, decor), []);
   decor.personnages[0].nom = "Autre";
   decor.lieux.pop();
   assert.equal(comparerDecor(s, decor).length, 2);
+  decor.lieux[0].site = "boulangerie";
+  assert.ok(comparerDecor(s, decor).some((e) => /« entree » : site ou entrée différents/.test(e)));
+  assert.ok(comparerDecor(s, { ...decor, sites: undefined }).includes("sites différents du décor public"));
 });
 
 test("partie simulée (exemple) : 2 et 3 joueurs, Soirée et 3 jours, révélation complète", () => {

@@ -1,7 +1,7 @@
 // Vérificateur d'un scénario (après le schéma) : références, plan, chronologie, solution unique, indices atteignables
 // pour chaque réglage annoncé, garde-fous et réponses de secours. Fonction pure, sans dépendance (Worker et Node).
 // Détail des règles : jeu/docs/scenario.md (« Vérificateur »).
-import { REGLAGES, REPERE } from "../../../site/commun/contrat.js";
+import { REGLAGES, REPERE, sitesDe, voisins } from "../../../site/commun/contrat.js";
 import { personnaliser } from "../moteur/identites.js";
 import { tourReel } from "../moteur/temps.js";
 import { valider } from "./schema.js";
@@ -60,11 +60,35 @@ export function verifierScenario(scenario) {
       if (!lieux.get(v).liaisons.includes(l.id)) err(`liaison non réciproque : « ${l.id} » → « ${v} » sans retour`);
     }
     if (l.verrou) refIndice(l.verrou.indice, `verrou de « ${l.id} »`);
-    const plan = s.habillage?.plan;
+    const plan = s.sites?.find((x) => x.id === l.site)?.plan ?? s.habillage?.plan;
     if (plan && l.plan && (l.plan.x + l.plan.l > plan.l || l.plan.y + l.plan.h > plan.h)) avert(`pièce « ${l.id} » : dépasse du plan`);
     if (!l.elements.length) avert(`pièce « ${l.id} » : aucun élément à fouiller`);
     for (const e of l.elements) {
       if (e.zone && (e.zone.x + e.zone.l > 100 || e.zone.y + e.zone.h > 100)) avert(`élément « ${e.id} » : zone hors de la vue (en %)`);
+    }
+  }
+
+  // --- Sites : rattachement des salles, entrées, pas de liaison d'un site à l'autre ---------------------------------
+  if (s.sites?.length) {
+    const sites = par(s.sites, "site");
+    for (const l of s.lieux) {
+      if (!l.site) err(`pièce « ${l.id} » : site manquant (le scénario a des sites)`);
+      else if (!sites.has(l.site)) err(`pièce « ${l.id} » : site inconnu « ${l.site} »`);
+      for (const v of l.liaisons) {
+        const autre = lieux.get(v);
+        if (autre && l.site && autre.site && autre.site !== l.site) err(`liaison entre deux sites : « ${l.id} » → « ${v} » (on change de site par son entrée)`);
+      }
+    }
+    for (const x of s.sites) {
+      const salles = s.lieux.filter((l) => l.site === x.id);
+      if (!salles.length) err(`site « ${x.id} » : aucune salle`);
+      const entrees = salles.filter((l) => l.entree);
+      if (entrees.length > 1) err(`site « ${x.id} » : plusieurs salles d'entrée (${entrees.map((l) => l.id).join(", ")})`);
+    }
+  } else {
+    for (const l of s.lieux) {
+      if (l.site) err(`pièce « ${l.id} » : site « ${l.site} » alors que le scénario n'a pas de sites`);
+      if (l.entree) err(`pièce « ${l.id} » : salle d'entrée alors que le scénario n'a pas de sites`);
     }
   }
 
@@ -342,8 +366,9 @@ function atteignable(s, { N, difficulte, joues, depart, lieux, indices, elements
   while (change) {
     change = false;
     for (const [lid, t] of [...ouverts]) {
-      for (const vid of lieux.get(lid).liaisons) {
+      for (const vid of voisins(s, lid)) {
         const l = lieux.get(vid);
+        if (!l) continue;
         const tc = l.verrou ? obt.get(l.verrou.indice) : 1;
         if (tc == null) continue;
         const tv = Math.max(t, tc);
@@ -374,7 +399,7 @@ function coutIndice(s, id, { indices, elements, lieux, depart, a }) {
     if (i.depart?.length || !i.element) return; // remis ou révélé : gratuit (ou non fouillable)
     fouilles.add(i.element);
     const lid = elements.get(i.element).lieu;
-    for (const p of cheminVers(lieux, depart, lid)) {
+    for (const p of cheminVers(s, depart, lid)) {
       pieces.add(p);
       const l = lieux.get(p);
       if (l.verrou) voir(l.verrou.indice, pile);
@@ -386,13 +411,14 @@ function coutIndice(s, id, { indices, elements, lieux, depart, a }) {
   return fouilles.size + pieces.size;
 }
 
-function cheminVers(lieux, depart, cible) {
+/** Plus court chemin de pièces (liaisons et changements de site par l'entrée), départ compris. */
+function cheminVers(s, depart, cible) {
   const parents = new Map([[depart, null]]);
   const file = [depart];
   while (file.length) {
     const x = file.shift();
     if (x === cible) break;
-    for (const v of lieux.get(x).liaisons) if (!parents.has(v)) { parents.set(v, x); file.push(v); }
+    for (const v of voisins(s, x)) if (!parents.has(v)) { parents.set(v, x); file.push(v); }
   }
   const route = [];
   for (let x = cible; x != null && parents.has(x); x = parents.get(x)) route.unshift(x);
@@ -408,11 +434,13 @@ export function comparerDecor(scenario, decor) {
   const ids = (l) => l.map((x) => x.id).join(", ");
   if (decor.id !== scenario.id) ecarts.push(`identifiant : « ${decor.id} » dans le décor, « ${scenario.id} » dans le scénario`);
   if (ids(decor.lieux) !== ids(scenario.lieux)) ecarts.push("pièces différentes du décor public");
+  if (ids(sitesDe(decor)) !== ids(sitesDe(scenario))) ecarts.push("sites différents du décor public");
   for (const l of decor.lieux) {
     const x = scenario.lieux.find((y) => y.id === l.id);
     if (!x) continue;
     if (ids(l.elements) !== ids(x.elements)) ecarts.push(`pièce « ${l.id} » : éléments différents du décor public`);
     if (JSON.stringify(l.liaisons) !== JSON.stringify(x.liaisons)) ecarts.push(`pièce « ${l.id} » : liaisons différentes du décor public`);
+    if ((l.site ?? null) !== (x.site ?? null) || !!l.entree !== !!x.entree) ecarts.push(`pièce « ${l.id} » : site ou entrée différents du décor public`);
     if (!!l.verrou !== !!x.verrou) ecarts.push(`pièce « ${l.id} » : verrou différent du décor public`);
   }
   if (ids(decor.personnages) !== ids(scenario.personnages)) ecarts.push("personnages différents du décor public");

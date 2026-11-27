@@ -2,6 +2,7 @@
 // montrent leurs indices à tous, font céder les personnages de l'IA, puis votent d'après les indices réunis.
 // Sert à vérifier qu'un scénario se résout pour un réglage donné (outils/simuler-partie.mjs, tests).
 import { creerEtat, agir, noterReponse, avancerTour, reveler, ErreurJeu } from "../worker/src/moteur/index.js";
+import { voisins } from "../site/commun/contrat.js";
 
 const essayer = (f) => { try { return f(); } catch (e) { if (e instanceof ErreurJeu) return null; throw e; } };
 
@@ -25,7 +26,7 @@ export function simulerPartie(scenario, o = {}) {
     const file = [depuis];
     while (file.length) {
       const x = file.shift();
-      for (const v of lieux.get(x).liaisons) if (!d.has(v)) { d.set(v, d.get(x) + 1); file.push(v); }
+      for (const v of voisins(scenario, x)) if (!d.has(v)) { d.set(v, d.get(x) + 1); file.push(v); }
     }
     return d;
   };

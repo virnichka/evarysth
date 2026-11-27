@@ -42,7 +42,13 @@ export function presentsDans(etat, lieu) {
 }
 
 export const nomDe = (scenario, pid) => index(scenario).personnages.get(pid)?.nom ?? pid;
-export const nomLieu = (scenario, lid) => index(scenario).lieux.get(lid)?.nom ?? lid;
+/** Nom d'une pièce ; avec plusieurs sites, suivi du nom de son site (« Bar (Le Galion) »). */
+export function nomLieu(scenario, lid) {
+  const l = index(scenario).lieux.get(lid);
+  if (!l) return lid;
+  const site = scenario.sites?.length > 1 ? scenario.sites.find((x) => x.id === l.site)?.nom : null;
+  return site ? `${l.nom} (${site})` : l.nom;
+}
 
 /** Un indice peut-il apparaître pour ce joueur maintenant (tour, prérequis, difficulté) ? */
 export function indiceDisponible(etat, indice, joueur) {

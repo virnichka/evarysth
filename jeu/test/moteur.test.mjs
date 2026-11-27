@@ -111,7 +111,7 @@ test("attribution : le coupable va à un joueur, l'attribution de l'hôte est re
     const roles = Object.values(e.joueurs).map((x) => x.personnage).sort();
     assert.equal(roles[0], "lea");
     assert.ok(["tom", "zoe"].includes(roles[1]));
-    assert.deepEqual(Object.keys(e.pnj).sort(), ["mamie", ["tom", "zoe"].find((x) => x !== roles[1])].sort());
+    assert.deepEqual(Object.keys(e.pnj).sort(), ["boulanger", "mamie", ["tom", "zoe"].find((x) => x !== roles[1])].sort());
     assert.equal(e.nbTours, 5);
   }
   const imposee = creerEtat(s, { mode: "suspects", duree: "3j" }, [{ ...j[0], personnage: "tom" }, j[1]], 1, { maintenant: T0 });
@@ -395,6 +395,44 @@ test("verrou : pièce fermée, chemin bloqué, ouverte par l'indice-clé", () =>
   s2.lieux.find((l) => l.id === "cuisine").depart = true;
   const e2 = creerEtat(s2, { duree: "soiree" }, [{ compteId: "a", pseudo: "A" }], 1, { maintenant: T0 });
   assert.throws(() => agir(e2, s2, "a", { type: "deplacer", lieu: "jardin" }), (x) => x.code === "action_impossible");
+});
+
+test("sites : changer de site = 1 action, arrivée par l'entrée ; vue (sites, site courant) ; entrée verrouillée", () => {
+  const s = exemple();
+  const e = creerEtat(s, { duree: "soiree" }, [{ compteId: "a", pseudo: "A", personnage: "tom" }, { compteId: "b", pseudo: "B" }], 1, { maintenant: T0 });
+  let v = vueJoueur(e, s, "a");
+  assert.deepEqual(v.plan.sites.map((x) => [x.id, x.nom, x.l, x.h, x.entree]), [["maison", "La maison", 8, 4, "entree"], ["boulangerie", "La boulangerie", 5, 3, "boutique"]]);
+  assert.equal(v.moi.site, "maison");
+  assert.equal(v.plan.lieux.find((l) => l.id === "fournil").site, "boulangerie");
+  // Directement au fournil depuis la maison : par la boutique (entrée), 1 seule action.
+  const r = agir(e, s, "a", { type: "deplacer", lieu: "fournil" });
+  assert.equal(r.resultat.site, "boulangerie");
+  assert.match(r.resultat.texte, /« La boulangerie » : pièce « Fournil »/);
+  assert.equal(e.joueurs.a.actions, 2);
+  assert.deepEqual(e.joueurs.a.tourCourant.lieux, ["boutique", "fournil"]);
+  v = vueJoueur(e, s, "a");
+  assert.equal(v.moi.site, "boulangerie");
+  assert.ok(!v.presents.some((p) => p.id === "boulanger"), "le boulanger est dans la boutique, pas au fournil");
+  agir(e, s, "a", { type: "deplacer", lieu: "boutique" });
+  assert.ok(vueJoueur(e, s, "a").presents.some((p) => p.id === "boulanger" && p.lieu === "boutique"), "personnage de l'IA d'un autre site");
+  // Retour : dans un même site, pas de champ `site` ; vers la maison, arrivée par l'entrée.
+  const retour = agir(e, s, "a", { type: "deplacer", lieu: "jardin" });
+  assert.equal(retour.resultat.site, "maison");
+  assert.deepEqual(e.joueurs.a.tourCourant.lieux.slice(-2), ["entree", "jardin"]);
+  // Entrée verrouillée : le site ne s'ouvre qu'avec la clé.
+  const s2 = exemple();
+  s2.lieux.find((l) => l.id === "boutique").verrou = { indice: "assiette-vide", message: "La boulangerie est fermée." };
+  const e2 = creerEtat(s2, { duree: "soiree" }, [{ compteId: "a", pseudo: "A", personnage: "tom" }, { compteId: "b", pseudo: "B" }], 1, { maintenant: T0 });
+  assert.throws(() => agir(e2, s2, "a", { type: "deplacer", lieu: "fournil" }), (x) => x.code === "action_impossible");
+  assert.equal(e2.joueurs.a.actions, 3);
+  // Sans sites : un site implicite, rien ne change dans la vue.
+  const s3 = exemple();
+  delete s3.sites;
+  s3.lieux = s3.lieux.filter((l) => l.site === "maison");
+  for (const l of s3.lieux) delete l.site;
+  const v3 = vueJoueur(creerEtat(s3, { duree: "soiree" }, [{ compteId: "a", pseudo: "A" }, { compteId: "b", pseudo: "B" }], 1, { maintenant: T0 }), s3, "a");
+  assert.deepEqual(v3.plan.sites, [{ id: "principal", nom: null, description: null, l: 8, h: 4, entree: "entree" }]);
+  assert.equal(v3.moi.site, "principal");
 });
 
 test("difficulté et apparition : la fausse piste absente en Facile, présente en Normale", () => {

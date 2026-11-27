@@ -1,6 +1,6 @@
 // Actions d'un joueur : déplacer, fouiller, interroger, action spéciale (1 action chacune) ; questions, indices,
 // messages et vote (gratuits). Fonctions pures : l'appel à l'IA d'une question est fait par l'appelant (deroulement.js).
-import { LIMITES } from "../../../site/commun/contrat.js";
+import { LIMITES, voisins, siteDe, sitesDe } from "../../../site/commun/contrat.js";
 import { choisir } from "./alea.js";
 import { index, refuser, observer, possede, indiceDisponible, pseudoDe, nomDe } from "./commun.js";
 import { nomComplet } from "./identites.js";
@@ -31,7 +31,10 @@ function depenser(etat, j, type, cible) {
 
 const estVerrouille = (etat, lieu) => !!lieu.verrou && !etat.deverrouilles.includes(lieu.id);
 
-/** Chemin (liste d'ids, départ exclu) vers `cible` sans traverser de pièce verrouillée dont le joueur n'a pas la clé. */
+/**
+ * Chemin (liste d'ids, départ exclu) vers `cible` sans traverser de pièce verrouillée dont le joueur n'a pas la clé ;
+ * changer de site passe par la salle d'entrée du site visé (`voisins`).
+ */
 function chemin(etat, scenario, j, cible) {
   const ix = index(scenario);
   const passable = (l) => !estVerrouille(etat, l) || possede(j, l.verrou.indice);
@@ -40,7 +43,7 @@ function chemin(etat, scenario, j, cible) {
   while (file.length) {
     const id = file.shift();
     if (id === cible) break;
-    for (const v of ix.lieux.get(id)?.liaisons || []) {
+    for (const v of voisins(scenario, id)) {
       const l = ix.lieux.get(v);
       if (!l || parents.has(v) || !passable(l)) continue;
       parents.set(v, id);
@@ -64,6 +67,7 @@ function deplacer(etat, scenario, j, d) {
     refuser("action_impossible", "Impossible d'atteindre cette pièce : une porte fermée barre le chemin.");
   }
   depenser(etat, j, "deplacer", lieu.id);
+  const avant = siteDe(scenario, j.lieu);
   const ouvertes = route.filter((id) => estVerrouille(etat, ix.lieux.get(id)));
   etat.deverrouilles.push(...ouvertes);
   j.lieu = lieu.id;
@@ -72,6 +76,11 @@ function deplacer(etat, scenario, j, d) {
   if (!j.explores.includes(lieu.id)) j.explores.push(lieu.id);
   observer(etat, j.compteId);
   const ouverte = ouvertes.length ? " Vous ouvrez la porte fermée à clé." : "";
+  const site = siteDe(scenario, lieu.id);
+  if (site !== avant) {
+    const nom = sitesDe(scenario).find((x) => x.id === site)?.nom || "un autre lieu";
+    return { type: "deplacer", lieu: lieu.id, site, deverrouille: ouvertes, texte: `Vous vous rendez à « ${nom} » : pièce « ${lieu.nom} ».${ouverte}` };
+  }
   return { type: "deplacer", lieu: lieu.id, deverrouille: ouvertes, texte: `Vous entrez dans la pièce « ${lieu.nom} ».${ouverte}` };
 }
 
