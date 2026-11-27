@@ -9,6 +9,12 @@ Ressources Cloudflare du jeu : nom `evarysth-jeu-…` (Pages `evarysth-jeu`, Wor
   (importé par le Worker et le front). Changer un contrat = PR à part.
 - **Scénarios** : `docs/scenario.md`, schéma `schema/scenario.schema.json`. Aucune solution dans le dépôt (public) :
   seuls `scenarios/exemple.json` et les décors `*.public.json`.
+  **Tout nouveau scénario** est écrit pour les identités réelles des joueurs : `fiche.identites: true`, rôles jouables
+  avec `role` et `identite` par défaut, noms et accords par repères (`docs/scenario.md`, « Identités des joueurs »),
+  rôles jouables par un homme comme par une femme. Complet dans `scenarios/prives/<id>.json` (ignoré par git), décor
+  public `scenarios/<id>.public.json` en PR ; contrôle `node outils/verifier-scenario.mjs <fichier> --simuler` (zéro
+  erreur) ; mise en base `node outils/charger-scenario.mjs <fichier>` (accès Cloudflare requis, sinon confier le fichier
+  au chef de projet).
 - **Code** : front sans compilation dans `site/` (Pages) ; relais `functions/api/` ; Worker `worker/src/` (un module par
   lot, routes déclarées par `export const routes`) ; logique de jeu en fonctions pures (`worker/src/moteur/`), testables
   sans Cloudflare ; `partie.js` (Durable Object) et `index.js` seuls importent `cloudflare:*`.
