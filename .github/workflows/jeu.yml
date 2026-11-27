@@ -33,9 +33,28 @@ jobs:
         working-directory: jeu
         run: node --test
 
+  e2e:
+    # Partie complète à 2 joueurs dans le vrai site, sur un banc local (jeu/outils/e2e.mjs, jeu/CLAUDE.md).
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - name: Wrangler et Playwright (versions épinglées)
+        run: |
+          npx -y wrangler@${WRANGLER} --version
+          npm install --no-save --prefix "$RUNNER_TEMP/pw" playwright@1.63.0
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test de bout en bout
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node jeu/outils/e2e.mjs
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: tests
+    needs: [tests, e2e]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
