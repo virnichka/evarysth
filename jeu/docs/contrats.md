@@ -67,7 +67,9 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 
 `GET|POST /api/admin/hotes` (`{ email }`), `DELETE /api/admin/hotes/:compte`, `POST /api/admin/parties/:id/arreter`,
 `PUT /api/admin/scenarios/:scenario` (scénario complet, validé par le schéma puis le vérificateur, stocké dans D1),
-`GET /api/admin/ia` (`{ jour, appels, coutEstime, plafonds, parFournisseur }`).
+`GET /api/admin/ia` (`{ jour, fournisseur, modele, appels, secours, coutEstime, plafonds, parFournisseur }` : `coutEstime` en
+neurones Workers AI du jour ; `parFournisseur` = `[ { fournisseur, appels, jetonsEntree, jetonsSortie, coutEstime, unite, parties } ]`,
+`unite` : `neurones`, `euros` ou `aucune` ; `fournisseur: "secours"` compte les réponses servies sans IA).
 
 ### Jeu (lot B, relayé au Durable Object)
 
@@ -75,7 +77,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 |---|---|---|
 | `GET /api/parties/:id/etat` | — | `vueJoueur` |
 | `POST /api/parties/:id/actions` | `{ type: "deplacer", lieu }` · `{ type: "fouiller", element }` · `{ type: "interroger", personnage }` · `{ type: "special", cible? }` | `{ resultat, vue: vueJoueur }` |
-| `POST /api/parties/:id/questions` | `{ personnage, texte?, indice? }` (question libre et/ou indice montré) | `{ reponse: { texte, cede? }, questionsRestantes, vue }` |
+| `POST /api/parties/:id/questions` | `{ personnage, texte?, indice? }` (question libre et/ou indice montré) | `{ reponse: { texte, cede?, avis? }, questionsRestantes, vue }` (`avis` : message à afficher quand un plafond d'IA est atteint) |
 | `POST /api/parties/:id/indices/:indice/donner` | `{ a: compteId }` | `{ vue }` (on le perd) |
 | `POST /api/parties/:id/indices/:indice/montrer` | `{ a: compteId }` | `{ vue }` (on le garde) |
 | `GET /api/parties/:id/messages` | `?avec=compteId` | `{ conversations, messages }` |
@@ -171,8 +173,11 @@ La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous N
 
 `creerIA(env, { fournisseur? })` (`worker/src/ia/index.js`) renvoie :
 
-- `repondre(personnage, contexte, question)` → `{ texte, cede?, source }` ; `contexte` ne contient que ce que le
-  personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ;
+- `repondre(personnage, contexte, question)` → `{ texte, cede?, avis?, source }` ; `contexte` ne contient que ce que le
+  personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ; `personnage`
+  (`{ id, nom, caractere, secours, garde }`) porte en plus `garde` = `{ interdits, coupable, noms }` (motifs interdits du
+  scénario, nom du coupable ou `null` si c'est ce personnage, noms des personnages), réservé au contrôle de sortie et
+  jamais envoyé au modèle ;
 - `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
 - `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
 
@@ -180,7 +185,8 @@ Les contextes sont construits par le moteur (`worker/src/moteur/contextes.js`) :
 avec `sait`, `cache`, `objectifSecret`, `secours` ; `temoin`, `memoire`, `indiceMontre`, `cede` (secrets cédés devant
 l'indice montré), `interlocuteur`, `ton`, `bavard`), `contexteRecit` (`faits`, `croises`, `evenements`, `joueur`, `ton`),
 `contexteRevelation` et `contexteJugement` (`type` : `justification` ou `objectif`, `bareme: 5` ; seuls à contenir la vérité,
-construits après la clôture des votes).
+construits après la clôture des votes). Chaque contexte porte `appel: { partie, compte }` (décompte des plafonds, jamais
+envoyé au modèle).
 
 Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.
 Contrôle de sortie (secrets interdits du scénario), plafonds (table D1 `ia_usage`) et réponses de secours du scénario
