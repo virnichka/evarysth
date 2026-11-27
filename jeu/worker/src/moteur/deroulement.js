@@ -6,6 +6,7 @@
 // (récits, révélation) ; `travailler` (asynchrone, un seul à la fois) l'exécute, de préférence depuis l'alarme du
 // Durable Object plutôt que pendant la requête d'un joueur.
 import { personnaliser } from "./identites.js";
+import { projeter, crimesTires } from "./verites.js";
 import { creerEtat } from "./etat.js";
 import { agir as agirMoteur, noterReponse, lireMessages, quitter } from "./actions.js";
 import { avancerTour, noterRecit } from "./tours.js";
@@ -61,7 +62,8 @@ export class Deroulement {
   charger() {
     const etat = this.stock.lire("etat");
     if (!etat) throw new ErreurJeu("introuvable", "Cette partie n'a pas encore commencé.");
-    return { etat, scenario: this.scenario ??= this.stock.lire("scenario") };
+    // Une partie d'avant les crimes multiples garde son scénario écrit : projeté ici (crime `principal`).
+    return { etat, scenario: this.scenario ??= projeter(this.stock.lire("scenario"), etat.tirage) };
   }
   enregistrer(etat) { this.stock.ecrire("etat", etat); }
 
@@ -71,10 +73,10 @@ export class Deroulement {
     if (deja) return { prochainTourLe: deja.prochainTourLe };
     try {
       const g = graine ?? graineAleatoire(), options = { partie, maintenant: maintenant ?? this.horloge() };
-      // Attribution d'abord (indépendante des textes), puis scénario personnalisé aux identités des joueurs et état
-      // recréé dessus avec la même graine : même distribution, textes et noms de la partie.
+      // Tirage des variantes et attribution d'abord (indépendants des textes), puis scénario projeté sur le tirage et
+      // personnalisé aux identités des joueurs, état recréé dessus avec la même graine : même partie, textes de la partie.
       const brouillon = creerEtat(scenario, reglages, joueurs, g, options);
-      scenario = personnaliser(scenario, joueurs.map((j) => ({ personnage: brouillon.joueurs[j.compteId].personnage, identite: j.identite })));
+      scenario = personnaliser(projeter(scenario, brouillon.tirage), joueurs.map((j) => ({ personnage: brouillon.joueurs[j.compteId].personnage, identite: j.identite })));
       const etat = creerEtat(scenario, reglages, joueurs, g, options);
       this.stock.ecrire("scenario", scenario);
       this.scenario = scenario;
@@ -253,12 +255,15 @@ export class Deroulement {
     const { etat, scenario } = this.charger();
     if (etat.revelation) return;
     const actifs = joueursActifs(etat);
-    const juger = async (c, sujet) => {
-      try { return Number((await this.ia.juger(contexteJugement(etat, scenario, c, sujet)))?.note) || 0; } catch (e) { journaliser("ia.juger")(e); return 0; }
+    const juger = async (c, sujet, crime) => {
+      try { return Number((await this.ia.juger(contexteJugement(etat, scenario, c, sujet, crime)))?.note) || 0; } catch (e) { journaliser("ia.juger")(e); return 0; }
     };
     const notes = {}, objectifs = {};
     await parLots(actifs, RECITS_EN_PARALLELE, async (j) => {
-      if (etat.votes[j.compteId]) notes[j.compteId] = await juger(j.compteId, "justification");
+      if (etat.votes[j.compteId]) {
+        notes[j.compteId] = {};
+        for (const c of crimesTires(scenario)) notes[j.compteId][c.id] = await juger(j.compteId, "justification", c.id);
+      }
       objectifs[j.compteId] = (await juger(j.compteId, "objectif")) * 2 >= POINTS.noteMax;
     });
     let commentaire = "";

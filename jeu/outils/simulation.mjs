@@ -1,24 +1,28 @@
 // Partie simulée avec le moteur (fonctions pures, sans IA ni Cloudflare) : des joueurs méthodiques explorent, fouillent,
 // montrent leurs indices à tous, font céder les personnages de l'IA, puis votent d'après les indices réunis.
 // Sert à vérifier qu'un scénario se résout pour un réglage donné (outils/simuler-partie.mjs, tests).
-import { creerEtat, agir, noterReponse, avancerTour, reveler, ErreurJeu } from "../worker/src/moteur/index.js";
+import { creerEtat, agir, noterReponse, avancerTour, reveler, ErreurJeu, projeter } from "../worker/src/moteur/index.js";
 import { voisins } from "../site/commun/contrat.js";
 
 const essayer = (f) => { try { return f(); } catch (e) { if (e instanceof ErreurJeu) return null; throw e; } };
 
 /**
  * @param scenario scénario complet
- * @param o { joueurs: nombre, duree, difficulte, ton, graine }
- * @returns {{ etat, revelation, votes: { personnage, vote }[], justes: number, indicesTrouves: string[] }}
+ * @param o { joueurs: nombre, duree, difficulte, ton, graine, variantes?: { crimeId: varianteId } (tirage imposé) }
+ * @returns {{ etat, revelation, votes: { personnage, crimes: { crimeId: vote } }[], justes, enqueteurs, indicesTrouves }}
+ *   (`justes` / `enqueteurs` : réponses justes / réponses d'enquêteurs, tous crimes confondus)
  */
-export function simulerPartie(scenario, o = {}) {
+export function simulerPartie(scenarioEcrit, o = {}) {
   const n = o.joueurs ?? 2;
   const reglages = { mode: "suspects", duree: o.duree ?? "soiree", ton: o.ton ?? "humour", difficulte: o.difficulte ?? "normale" };
   const comptes = Array.from({ length: n }, (_, k) => ({ compteId: `c${k + 1}`, pseudo: `Joueur ${k + 1}` }));
   let t = Date.UTC(2026, 10, 27, 18, 0);
-  const etat = creerEtat(scenario, reglages, comptes, o.graine ?? 1, { maintenant: t });
+  const etat = creerEtat(scenarioEcrit, reglages, comptes, o.graine ?? 1, { maintenant: t, variantes: o.variantes });
+  const scenario = projeter(scenarioEcrit, etat.tirage);
   const lieux = new Map(scenario.lieux.map((l) => [l.id, l]));
-  const coupable = scenario.verite.coupable;
+  const crimes = scenario.verite.crimes;
+  const coupables = new Set(crimes.map((c) => c.coupable));
+  const indicesDe = new Map(scenario.indices.map((i) => [i.id, i]));
   const tente = new Set(); // personnage|indice déjà montrés
 
   const distances = (depuis) => {
@@ -46,7 +50,7 @@ export function simulerPartie(scenario, o = {}) {
       return true;
     }
     // 2. Le coupable utilise son action spéciale au tour 2.
-    if (j.personnage === coupable && j.specialRestant > 0 && etat.tour >= 2) {
+    if (coupables.has(j.personnage) && j.specialRestant > 0 && etat.tour >= 2) {
       const el = lieux.get(j.lieu).elements[0];
       if (essayer(() => agir(etat, scenario, c, { type: "special", cible: el?.id ?? null }, t))) return true;
     }
@@ -69,8 +73,9 @@ export function simulerPartie(scenario, o = {}) {
   const partager = () => {
     for (const c of etat.ordre) {
       const j = etat.joueurs[c];
-      if (j.personnage === coupable) continue; // le coupable garde ses trouvailles
-      for (const i of [...j.indices]) for (const a of etat.ordre) {
+      // Un coupable garde ce qui l'accuse, et ne montre rien du crime qu'il a commis.
+      const garde = (id) => { const i = indicesDe.get(id); return i && crimes.some((cr) => cr.coupable === j.personnage && (i.crime || crimes[0].id) === cr.id); };
+      for (const i of [...j.indices].filter((x) => !garde(x.id))) for (const a of etat.ordre) {
         if (a !== c && !etat.joueurs[a].indices.some((x) => x.id === i.id)) agir(etat, scenario, c, { route: "montrer", a, indice: i.id }, t);
       }
     }
@@ -85,28 +90,32 @@ export function simulerPartie(scenario, o = {}) {
     avancerTour(etat, scenario, t);
   }
 
-  // Vote : chaque indice détenu compte (accuse +1, disculpe −2), vrai ou faux, comme un joueur qui ignore lesquels sont vrais.
+  // Vote, par crime : chaque indice détenu du crime compte (accuse +1, disculpe −2), vrai ou faux, comme un joueur qui
+  // ignore lesquels sont vrais ; le coupable d'un crime désigne quelqu'un d'autre.
   const indices = new Map(scenario.indices.map((i) => [i.id, i]));
   const votes = [];
+  let justes = 0, enqueteurs = 0;
   for (const c of etat.ordre) {
     const j = etat.joueurs[c];
-    const score = new Map(scenario.personnages.map((p) => [p.id, 0]));
-    for (const { id } of j.indices) {
-      const i = indices.get(id);
-      for (const p of i.accuse || []) score.set(p, score.get(p) + 1);
-      for (const p of i.disculpe || []) score.set(p, score.get(p) - 2);
+    const choix = {};
+    for (const cr of crimes) {
+      const score = new Map(scenario.personnages.map((p) => [p.id, 0]));
+      for (const { id } of j.indices) {
+        const i = indices.get(id);
+        if (!i || (i.crime || crimes[0].id) !== cr.id) continue;
+        for (const p of i.accuse || []) score.set(p, score.get(p) + 1);
+        for (const p of i.disculpe || []) score.set(p, score.get(p) - 2);
+      }
+      const classes = [...score].filter(([p]) => p !== j.personnage).sort((a, b) => b[1] - a[1]);
+      const estCoupable = j.personnage === cr.coupable;
+      choix[cr.id] = estCoupable ? classes.find(([p]) => p !== cr.coupable)[0] : classes[0][0];
+      if (!estCoupable) { enqueteurs++; if (choix[cr.id] === cr.coupable) justes++; }
     }
-    const classes = [...score].filter(([p]) => p !== j.personnage).sort((a, b) => b[1] - a[1]);
-    const choix = j.personnage === coupable ? classes.find(([p]) => p !== coupable)[0] : classes[0][0];
-    agir(etat, scenario, c, { route: "vote", coupable: choix, justification: "D'après les indices réunis." }, t);
-    votes.push({ personnage: j.personnage, vote: choix });
+    const demande = Object.fromEntries(Object.entries(choix).map(([k, x]) => [k, { coupable: x, justification: "D'après les indices réunis." }]));
+    agir(etat, scenario, c, { route: "vote", crimes: demande }, t);
+    votes.push({ personnage: j.personnage, crimes: choix });
   }
   const revelation = reveler(etat, scenario, {});
   const trouves = new Set(etat.ordre.flatMap((c) => etat.joueurs[c].indices.map((i) => i.id)));
-  return {
-    etat, revelation, votes,
-    justes: votes.filter((x) => x.personnage !== coupable && x.vote === coupable).length,
-    enqueteurs: votes.filter((x) => x.personnage !== coupable).length,
-    indicesTrouves: [...trouves],
-  };
+  return { etat, revelation, votes, justes, enqueteurs, indicesTrouves: [...trouves] };
 }

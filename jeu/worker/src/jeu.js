@@ -35,6 +35,13 @@ async function avancer({ env, params, compte }) {
 }
 
 const champ = (corps, nom) => (corps && typeof corps[nom] === "string" ? corps[nom] : undefined);
+/** `crimes` d'un vote : { crimeId: { coupable, justification } } réduit aux textes (le moteur contrôle le reste). */
+function reponsesParCrime(corps) {
+  const c = corps?.crimes;
+  if (c == null) return undefined;
+  if (typeof c !== "object" || Array.isArray(c)) return []; // refusé par le moteur
+  return Object.fromEntries(Object.entries(c).slice(0, 10).map(([id, r]) => [id, { coupable: champ(r, "coupable"), justification: champ(r, "justification") }]));
+}
 
 export const routes = {
   "GET /api/parties/:id/etat": async ({ env, params, compte }) => rendre(await (await salle(env, params.id, compte)).vue(compte.id)),
@@ -56,7 +63,7 @@ export const routes = {
   "POST /api/parties/:id/messages": async ({ env, params, compte, corps }) =>
     rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "messages", a: champ(corps, "a"), texte: champ(corps, "texte") })),
   "POST /api/parties/:id/vote": async ({ env, params, compte, corps }) =>
-    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "vote", coupable: champ(corps, "coupable"), justification: champ(corps, "justification") })),
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "vote", coupable: champ(corps, "coupable"), justification: champ(corps, "justification"), crimes: reponsesParCrime(corps) })),
   "GET /api/parties/:id/revelation": demande("revelation"),
   "POST /api/parties/:id/avancer": avancer,
 };

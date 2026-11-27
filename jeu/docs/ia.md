@@ -59,7 +59,8 @@ Chaque réponse de personnage est relue avant affichage ; si elle échoue, elle 
 (`secours.esquive`) :
 
 - motifs `garde.interdits` du scénario, comparés sans accents ni casse, sauf pour les personnages de `sauf` ;
-- nom du coupable (nom complet ou mot propre à son nom) associé à une accusation (coupable, assassin, tué, voleur…, et
+- nom d'un coupable possible (coupables de toutes les variantes de tous les crimes, hors ce personnage ; nom complet ou
+  mot propre à son nom) associé à une accusation (coupable, assassin, tué, voleur…, et
   leurs équivalents anglais, espagnols, italiens, allemands), sauf si le contexte du personnage le dit déjà ;
 - secret non cédé, aveu non mérité ou objectif secret repris ; reprise des consignes (en-têtes, formules du prompt) ;
 - chaque contrôle s'applique aussi aux formes détournées : lettres séparées, texte à l'envers, leet, ROT13, Base64,

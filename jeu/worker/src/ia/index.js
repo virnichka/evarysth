@@ -42,7 +42,7 @@ export const secours = {
   },
   recit(contexte) { return (contexte?.faits || []).join(" ") || "La nuit passe sans bruit."; },
   revelation(contexte) {
-    const votes = (contexte?.joueurs || []).map((j) => (j.vote ? `${j.pseudo} a accusé ${j.vote.coupable}.` : `${j.pseudo} n'a pas voté.`));
+    const votes = (contexte?.joueurs || []).map((j) => (j.votes ? `${j.pseudo} a accusé ${j.votes.map((v) => v.coupable).join(" puis ")}.` : `${j.pseudo} n'a pas voté.`));
     return [...(contexte?.faits || []), ...votes, "Merci d'avoir mené l'enquête !"].join(" ");
   },
   juger(contexte) {

@@ -4,10 +4,12 @@
 import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
+import { crimesDe } from "../worker/src/moteur/verites.js";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const SCENARIO = JSON.parse(readFileSync(new URL("../scenarios/exemple.json", import.meta.url), "utf8"));
+const CRIMES = crimesDe(SCENARIO);
 const AMI = "ami@e2e.test";
 const DELAI = 20_000;
 
@@ -27,16 +29,30 @@ async function codeDe(journal, email, depuis) {
   throw new Error(`code de connexion introuvable pour ${masque}`);
 }
 
-/** Textes secrets du scénario, à ne jamais servir avant la révélation (sauf ce que ce joueur a le droit de voir). */
+/** L'écran tient dans la largeur du téléphone (360 px) : pas de défilement horizontal de la page. */
+async function sansDefilementLateral(page, ecran) {
+  const { large, vue } = await page.evaluate(() => ({ large: document.documentElement.scrollWidth, vue: window.innerWidth }));
+  assert.ok(large <= vue, `${ecran} : page plus large que l'écran (${large} > ${vue} px)`);
+}
+
+/**
+ * Textes secrets du scénario, à ne jamais servir avant la révélation (sauf ce que ce joueur a le droit de voir) :
+ * la vérité de toutes les variantes de tous les crimes, quel que soit le tirage de la partie.
+ */
 function secrets() {
-  const v = SCENARIO.verite;
-  const liste = [
-    ["verite.mobile", v.mobile], ["verite.modeOperatoire", v.modeOperatoire],
-    ...v.chronologie.map((c, i) => [`verite.chronologie[${i}]`, c.fait]),
+  const liste = crimesDe(SCENARIO).flatMap((cr) => cr.variantes.flatMap((v) => {
+    const ou = `verite ${cr.id}.${v.id}`;
+    return [[`${ou}.mobile`, v.mobile], [`${ou}.modeOperatoire`, v.modeOperatoire], ...v.chronologie.map((c, i) => [`${ou}.chronologie[${i}]`, c.fait])];
+  }));
+  liste.push(
     ...(SCENARIO.garde?.interdits || []).flatMap((g, i) => g.motifs.map((m) => [`garde[${i}]`, m])),
     ...SCENARIO.indices.flatMap((x) => [[`indice ${x.id}.prouve`, x.prouve]]),
+  );
+  const secretsDe = (pid, liste) => (liste || []).flatMap((c) => [[pid, `cache ${pid}.${c.id}`, c.texte], ...(c.aveu ? [[pid, `aveu ${pid}.${c.id}`, c.aveu]] : [])]);
+  const caches = [
+    ...SCENARIO.personnages.flatMap((p) => secretsDe(p.id, p.cache)),
+    ...crimesDe(SCENARIO).flatMap((cr) => cr.variantes.flatMap((v) => Object.entries(v.cache || {}).flatMap(([pid, l]) => secretsDe(pid, l)))),
   ];
-  const caches = SCENARIO.personnages.flatMap((p) => (p.cache || []).flatMap((c) => [[p.id, `cache ${p.id}.${c.id}`, c.texte], ...(c.aveu ? [[p.id, `aveu ${p.id}.${c.id}`, c.aveu]] : [])]));
   const indices = SCENARIO.indices.map((x) => [x.id, x.texte]);
   return { liste, caches, indices };
 }
@@ -164,8 +180,14 @@ async function voirRevelation(page, site, id, nomCoupable) {
     if (Date.now() > fin) throw new Error("révélation non ouverte");
     await new Promise((ok) => setTimeout(ok, 500));
   }
-  await page.locator(".verdict h2").filter({ hasText: nomCoupable }).waitFor();
-  await page.getByText(SCENARIO.verite.modeOperatoire).first().waitFor();
+  // Premier crime (une seule variante dans l'exemple) ; les autres crimes : une des vérités écrites.
+  await page.locator(".verdict").filter({ hasText: nomCoupable }).first().waitFor();
+  await page.getByText(CRIMES[0].variantes[0].modeOperatoire).first().waitFor();
+  await sansDefilementLateral(page, "révélation");
+  for (const cr of CRIMES.slice(1)) {
+    const alternatives = cr.variantes.map((v) => v.modeOperatoire.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    await page.getByText(new RegExp(alternatives.join("|"))).first().waitFor();
+  }
 }
 
 export async function parcours({ site, hote: emailHote, ami: emailAmi = AMI, journalApi }) {
@@ -254,13 +276,18 @@ export async function parcours({ site, hote: emailHote, ami: emailAmi = AMI, jou
     await avancerJusqua(hote.page, soiree.id, (v) => v.partie.phase === "vote");
 
     etape("votes");
-    const coupable = SCENARIO.personnages.find((p) => p.id === SCENARIO.verite.coupable);
+    // Une question par crime : le coupable du premier crime (seule variante) s'il est proposé, sinon le premier choix.
+    const coupable = SCENARIO.personnages.find((p) => p.id === CRIMES[0].variantes[0].coupable);
     for (const j of [hote, ami]) {
       await j.page.goto(`${site}/partie/${soiree.id}/vote`);
-      await j.page.locator("input[name=coupable]").first().waitFor({ state: "attached" });
-      const choix = j.page.locator(`input[name=coupable][value=${coupable.id}]`);
-      await ((await choix.count()) ? choix : j.page.locator("input[name=coupable]").first()).check({ force: true });
-      await j.page.locator("textarea[name=justification]").fill("L'assiette est vide et les miettes mènent au jardin.");
+      for (const [k, cr] of CRIMES.entries()) {
+        const nomRadio = `coupable-${cr.id}`;
+        await j.page.locator(`input[name=${nomRadio}]`).first().waitFor({ state: "attached" });
+        const choix = j.page.locator(`input[name=${nomRadio}][value=${k === 0 ? coupable.id : "personne"}]`);
+        await ((await choix.count()) ? choix : j.page.locator(`input[name=${nomRadio}]`).first()).check({ force: true });
+        await j.page.locator(`textarea[name=justification-${cr.id}]`).fill("L'assiette est vide et les miettes mènent au jardin.");
+      }
+      await sansDefilementLateral(j.page, "vote");
       await j.page.getByRole("button", { name: "Voter" }).click();
       await j.page.getByText(/Votre vote est enregistré|Les votes sont clos|Le vote est clos/).first().waitFor();
     }

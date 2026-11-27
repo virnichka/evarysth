@@ -4,15 +4,20 @@ import { graineDe, melanger, choisir } from "./alea.js";
 import { dureeDe, echeance } from "./temps.js";
 import { index, refuser, observer, nouveauTourCourant, indiceDisponible } from "./commun.js";
 import { entrerDansLeTour } from "./tours.js";
+import { tirage, projeter, coupablesTires } from "./verites.js";
 
 /**
  * @param scenario scénario complet (schéma format 1)
  * @param reglages { mode, duree, ton, difficulte, heureRecit?, fuseau? }
  * @param joueurs [ { compteId, pseudo, personnage? } ] (personnage = attribution de l'hôte)
  * @param graine nombre ou texte : même graine, même partie
- * @param options { partie: { id, titre }, maintenant }
+ * @param options { partie: { id, titre }, maintenant, variantes?: { crimeId: varianteId } (tirage imposé) }
  */
-export function creerEtat(scenario, reglages, joueurs, graine, options = {}) {
+export function creerEtat(scenarioEcrit, reglages, joueurs, graine, options = {}) {
+  // Une variante par crime, tirée sur un flux de hasard à part ; tout le reste se joue sur le scénario projeté.
+  const g = graine ?? Date.now();
+  const tire = tirage(scenarioEcrit, g, options.variantes);
+  const scenario = projeter(scenarioEcrit, tire);
   const ix = index(scenario);
   const r = { ...REGLAGES.defaut, ...(reglages || {}) };
   delete r.scenario;
@@ -21,17 +26,21 @@ export function creerEtat(scenario, reglages, joueurs, graine, options = {}) {
   const jouables = scenario.personnages.filter((p) => p.jouable).map((p) => p.id);
   if (joueurs.length > jouables.length) refuser("requete_invalide", `Ce scénario accepte au plus ${jouables.length} joueurs.`);
 
-  const etat = { alea: graineDe(graine ?? Date.now()) };
-  // Attribution : celle de l'hôte si elle est valide, puis le coupable (mode Suspects) à un joueur tiré au sort.
+  const etat = { alea: graineDe(g) };
+  // Attribution : celle de l'hôte si elle est valide, puis chaque coupable tiré (mode Suspects) à un joueur tiré au sort,
+  // un joueur différent tant qu'il en reste (le premier coupable va toujours à un joueur).
   const attribues = new Map();
   for (const j of joueurs) {
     if (j.personnage && jouables.includes(j.personnage) && ![...attribues.values()].includes(j.personnage)) attribues.set(j.compteId, j.personnage);
   }
-  const coupable = scenario.verite?.coupable;
-  if (r.mode === "suspects" && jouables.includes(coupable) && ![...attribues.values()].includes(coupable)) {
-    const libres = joueurs.filter((j) => !attribues.has(j.compteId));
-    const elu = choisir(etat, libres.length ? libres : joueurs);
-    attribues.set(elu.compteId, coupable);
+  if (r.mode === "suspects") {
+    coupablesTires(scenario).forEach((coupable, rang) => {
+      if (!jouables.includes(coupable) || [...attribues.values()].includes(coupable)) return;
+      const libres = joueurs.filter((j) => !attribues.has(j.compteId));
+      if (!libres.length && rang > 0) return;
+      const elu = choisir(etat, libres.length ? libres : joueurs);
+      attribues.set(elu.compteId, coupable);
+    });
   }
   const restants = melanger(etat, jouables.filter((p) => ![...attribues.values()].includes(p)));
   for (const j of joueurs) if (!attribues.has(j.compteId)) attribues.set(j.compteId, restants.shift());
@@ -45,6 +54,7 @@ export function creerEtat(scenario, reglages, joueurs, graine, options = {}) {
     titre: options.partie?.titre ?? scenario.fiche?.titre ?? "",
     hoteId: options.partie?.hoteId ?? null,
     scenarioId: scenario.id,
+    tirage: tire,
     reglages: { mode: r.mode, duree: r.duree, rythme: r.rythme || "auto", ton: r.ton, difficulte: r.difficulte, heureRecit: r.heureRecit, fuseau: r.fuseau },
     regles: {
       actions: scenario.regles?.actionsParTour ?? LIMITES.actionsParTour,

@@ -6,14 +6,16 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import {
-  creerEtat, agir, avancerTour, vueJoueur, contextePersonnage, contexteRecit, prochaineHeure, tourReel, ErreurJeu,
+  creerEtat, agir, avancerTour, vueJoueur, contextePersonnage, contexteRecit, prochaineHeure, tourReel, ErreurJeu, reveler,
 } from "../worker/src/moteur/index.js";
 import { Deroulement } from "../worker/src/moteur/deroulement.js";
 import { iaSimulee } from "../worker/src/ia/index.js";
 import { routes } from "../worker/src/jeu.js";
+import { exempleUnCrime, exemple as exempleComplet } from "./outils/scenarios.mjs";
 
 const JEU = join(dirname(fileURLToPath(import.meta.url)), "..");
-const exemple = () => JSON.parse(readFileSync(join(JEU, "scenarios/exemple.json"), "utf8"));
+// Format à un crime (verite d'avant les crimes multiples) ; le scénario à deux crimes : `deuxCrimes`.
+const exemple = exempleUnCrime, deuxCrimes = exempleComplet;
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 10, 27, 9, 0); // vendredi 27 novembre 2026, 10 h à Paris
 
@@ -582,4 +584,101 @@ test("identités réelles : repères, accords, noms des joueurs dans la vue ; v�
   assert.match(e, /repère inconnu « \{inconnu\} »/);
   assert.match(e, /accord « \{mamie:lui\|elle\} » sur un personnage sans genre/);
   assert.match(e, /nom du rôle jouable « lea » écrit en dur/);
+});
+
+test("plusieurs crimes : tirage par la graine, variante imposée, coupables tirés attribués à des joueurs", () => {
+  const s = deuxCrimes();
+  const j2 = [{ compteId: "a", pseudo: "A" }, { compteId: "b", pseudo: "B" }];
+  const vus = new Set();
+  for (let g = 0; g < 30; g++) {
+    const e = creerEtat(s, { mode: "suspects", duree: "soiree" }, j2, g, { maintenant: T0 });
+    assert.deepEqual(Object.keys(e.tirage), ["gateau", "vase"]);
+    vus.add(e.tirage.vase);
+    const roles = Object.values(e.joueurs).map((x) => x.personnage).sort();
+    assert.deepEqual(roles, ["lea", e.tirage.vase].sort(), "les deux coupables tirés sont joués");
+    assert.deepEqual(e, creerEtat(s, { mode: "suspects", duree: "soiree" }, j2, g, { maintenant: T0 }), "même graine, même tirage");
+  }
+  assert.deepEqual([...vus].sort(), ["tom", "zoe"], "chaque variante sort");
+  const impose = creerEtat(s, { mode: "suspects" }, j2, 1, { maintenant: T0, variantes: { vase: "zoe" } });
+  assert.equal(impose.tirage.vase, "zoe");
+  // Même tirage d'attribution qu'au format à un crime : le hasard des variantes a son propre flux.
+  const un = creerEtat(exemple(), { mode: "suspects" }, j2, 5, { maintenant: T0 });
+  const deux = creerEtat(s, { mode: "suspects" }, j2, 5, { maintenant: T0 });
+  assert.equal(un.ordre.find((c) => un.joueurs[c].personnage === "lea"), deux.ordre.find((c) => deux.joueurs[c].personnage === "lea"));
+});
+
+test("plusieurs crimes : vue, indices de la variante tirée, vote par crime, révélation et points par crime", () => {
+  const s = deuxCrimes();
+  const j3 = [{ compteId: "a", pseudo: "A" }, { compteId: "b", pseudo: "B" }, { compteId: "c", pseudo: "C" }];
+  const e = creerEtat(s, { mode: "suspects", duree: "soiree" }, j3, 4, { maintenant: T0, variantes: { vase: "tom" } });
+  const qui = (pid) => e.ordre.find((c) => e.joueurs[c].personnage === pid);
+  const [lea, tom, zoe] = ["lea", "tom", "zoe"].map(qui);
+  const vue = (c) => vueJoueur(e, s, c);
+  assert.deepEqual(vue(zoe).vote.crimes.map((c) => c.id), ["gateau", "vase"]);
+  assert.equal(vue(zoe).vote.crimes[1].question, "Qui a cassé le vase de l'entrée ?");
+  assert.deepEqual(vue(tom).moi.personnage.coupableDe, [{ id: "vase", nom: "Le vase" }]);
+  assert.equal(vue(tom).moi.personnage.role, "coupable");
+  assert.ok(vue(tom).moi.personnage.sait.some((t) => t.includes("Il a renversé le vase")), "le coupable sait ce qu'il a fait");
+  assert.deepEqual(vue(zoe).moi.personnage.coupableDe, []);
+  assert.ok(!JSON.stringify(vue(zoe)).includes("Elle a renversé le vase"), "secret d'une variante non tirée absent");
+  for (const c of [lea, tom, zoe]) {
+    const t = JSON.stringify(vue(c));
+    assert.ok(!t.includes("tirage") && !t.includes("variante"), "tirage jamais exposé");
+    for (const cr of s.verite.crimes) for (const v of cr.variantes) assert.ok(!t.includes(v.modeOperatoire) && !t.includes(v.mobile), "aucune vérité");
+  }
+  // Fouille : seul l'indice de la variante tirée est sous le paillasson.
+  const f = agir(e, s, zoe, { route: "actions", type: "fouiller", element: "entree-paillasson" }, T0);
+  assert.deepEqual(f.resultat.indices.map((i) => i.id), ["lacet-tom"]);
+
+  e.phase = "vote";
+  assert.throws(() => agir(e, s, zoe, { route: "vote", coupable: "lea", justification: "x" }, T0), /chaque question/);
+  assert.throws(() => agir(e, s, zoe, { route: "vote", crimes: { gateau: { coupable: "lea", justification: "Les miettes." } } }, T0), /vase/);
+  const voter = (c, g, v) => agir(e, s, c, { route: "vote", crimes: { gateau: { coupable: g, justification: "Les miettes." }, vase: { coupable: v, justification: "Le lacet." } } }, T0 + 1);
+  const r = voter(zoe, "lea", "tom").resultat.vote;
+  assert.deepEqual(r.crimes.vase, { coupable: "tom", justification: "Le lacet." });
+  assert.equal(r.coupable, "lea", "premier crime à la racine");
+  voter(lea, "zoe", "zoe");
+  voter(tom, "zoe", "lea");
+  assert.deepEqual(vue(zoe).vote.monVote.crimes.gateau, { coupable: "lea", justification: "Les miettes." });
+  assert.equal(vue(zoe).vote.votants, 3);
+
+  const rev = reveler(e, s, { notes: { [zoe]: { gateau: 4, vase: 3 } } });
+  assert.deepEqual(rev.crimes.map((c) => [c.id, c.coupable.id, c.coupable.compteId]), [["gateau", "lea", lea], ["vase", "tom", tom]]);
+  assert.equal(rev.coupable.id, "lea");
+  assert.equal(rev.crimes[1].coupable.modeOperatoire, s.verite.crimes[1].variantes[0].modeOperatoire);
+  assert.deepEqual(Object.fromEntries(rev.crimes[1].votes.map((v) => [v.compteId, v.juste])), { [lea]: false, [tom]: false, [zoe]: true });
+  const sc = (c) => rev.scores.find((x) => x.compteId === c);
+  assert.deepEqual(sc(zoe).parCrime, { gateau: { bonCoupable: 3, justification: 4, trompes: 0 }, vase: { bonCoupable: 3, justification: 3, trompes: 0 } });
+  assert.equal(sc(zoe).detail.bonCoupable, 6);
+  assert.equal(sc(tom).parCrime.vase.trompes, 2, "Tom a trompé Léa sur le vase");
+  assert.equal(sc(tom).parCrime.vase.bonCoupable, 0, "pas de point pour un vote sur son propre crime");
+  assert.equal(rev.titres.find((t) => t.id === "fin-limier").compteId, zoe);
+});
+
+test("plusieurs crimes : de bout en bout, scénario projeté stocké, l'IA ne reçoit que la vérité tirée", async () => {
+  const p = partieSimulee({ scenario: deuxCrimes() });
+  const { d, horloge } = p;
+  p.reglages.rythme = "hote";
+  const contextes = [];
+  const juger = d.ia.juger.bind(d.ia), raconter = d.ia.raconter.bind(d.ia);
+  d.ia.juger = (c) => { contextes.push(c); return juger(c); };
+  d.ia.raconter = (t, c) => { if (t === "revelation") contextes.push(c); return raconter(t, c); };
+  ok(await d.initialiser({ partie: { id: "K7RX", titre: "x", hoteId: "c_a" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 11 }));
+  const etat0 = d.exporter().etat;
+  const tire = etat0.tirage.vase, autre = tire === "tom" ? "zoe" : "tom";
+  const variante = (id) => p.scenario.verite.crimes[1].variantes.find((v) => v.id === id);
+  while (d.exporter().etat.phase === "jeu") ok(await d.forcer((horloge.t += MIN)));
+  for (const c of etat0.ordre) {
+    ok(await d.agir(c, { route: "vote", crimes: { gateau: { coupable: "lea", justification: "Les miettes sur le banc." }, vase: { coupable: tire, justification: "L'indice sous le paillasson." } } }));
+  }
+  await d.avancer((horloge.t += MIN));
+  const rev = ok(await d.agir("c_a", { route: "revelation" }));
+  assert.equal(rev.crimes[1].coupable.id, tire);
+  assert.equal(rev.crimes[1].coupable.modeOperatoire, variante(tire).modeOperatoire);
+  const jugements = contextes.filter((c) => c.type === "justification");
+  assert.deepEqual([...new Set(jugements.map((c) => c.crime.nom))].sort(), ["Le gâteau", "Le vase"], "une justification jugée par crime");
+  const tout = JSON.stringify(contextes);
+  assert.ok(tout.includes(variante(tire).modeOperatoire));
+  assert.ok(!tout.includes(variante(autre).modeOperatoire) && !tout.includes(variante(autre).mobile), "vérité non tirée jamais envoyée à l'IA");
+  assert.ok(rev.scores.every((s) => s.parCrime.gateau && s.parCrime.vase));
 });
