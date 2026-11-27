@@ -2,6 +2,7 @@
 // Jamais de donnée de vérité, de secret d'un autre personnage, ni d'indice qu'il n'a pas ; PNJ visibles seulement dans
 // sa pièce (ou à leur dernière position vue) ; un indice faux a la même forme qu'un vrai.
 import { index, refuser, pseudoDe, joueursActifs } from "./commun.js";
+import { sitesDe, siteDe } from "../../../site/commun/contrat.js";
 
 export function vueJoueur(etat, scenario, compteId) {
   const j = etat.joueurs[compteId];
@@ -41,7 +42,7 @@ export function vueJoueur(etat, scenario, compteId) {
       rythme: etat.reglages.rythme || "auto", hote: !!etat.hoteId && etat.hoteId === compteId,
     },
     moi: {
-      compteId, pseudo: pseudoDe(j), identite: j.identite ?? null, lieu: j.lieu, actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,
+      compteId, pseudo: pseudoDe(j), identite: j.identite ?? null, lieu: j.lieu, site: siteDe(scenario, j.lieu), actionsRestantes: etat.etat === "en_cours" ? j.actions : 0,
       personnage: {
         id: p.id, nom: p.nom, presentation: p.presentation, role: estCoupable ? "coupable" : "suspect",
         sait, objectifSecret: p.objectifSecret ?? null,
@@ -51,10 +52,11 @@ export function vueJoueur(etat, scenario, compteId) {
     },
     plan: {
       l: scenario.habillage?.plan?.l ?? null, h: scenario.habillage?.plan?.h ?? null, theme: scenario.habillage?.theme ?? "illustre",
+      sites: sitesDe(scenario).map((x) => ({ id: x.id, nom: x.nom, description: x.description, l: x.plan?.l ?? null, h: x.plan?.h ?? null, entree: x.entree })),
       lieux: scenario.lieux.map((l) => {
         const explore = j.explores.includes(l.id);
         return {
-          id: l.id, nom: l.nom, plan: l.plan ?? null, liaisons: [...l.liaisons], explore,
+          id: l.id, nom: l.nom, site: siteDe(scenario, l.id), plan: l.plan ?? null, liaisons: [...l.liaisons], explore,
           verrouille: !!l.verrou && !etat.deverrouilles.includes(l.id),
           elements: explore
             ? (l.elements || []).map((e) => ({ id: e.id, nom: e.nom, type: e.type ?? null, zone: e.zone ?? null, fouille: j.fouilles.includes(e.id) }))

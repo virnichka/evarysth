@@ -14,16 +14,24 @@
   },
   "habillage": { "theme": "illustre", "plan": { "l": 8, "h": 4 } },
   "regles": { "actionsParTour": 3, "questionsParInterrogatoire": 3 },
+  "sites": [
+    { "id": "maison", "nom": "La maison", "plan": { "l": 8, "h": 4 } },
+    { "id": "boulangerie", "nom": "La boulangerie", "description": "La boulangerie du village, au bout de la rue.", "plan": { "l": 5, "h": 3 } }
+  ],
   "lieux": [
-    { "id": "entree", "nom": "Entrée", "depart": true, "liaisons": ["cuisine", "jardin"], "plan": { "x": 0, "y": 0, "l": 3, "h": 4 },
+    { "id": "entree", "nom": "Entrée", "site": "maison", "depart": true, "liaisons": ["cuisine", "jardin"], "plan": { "x": 0, "y": 0, "l": 3, "h": 4 },
       "elements": [{ "id": "entree-paillasson", "nom": "Paillasson", "type": "tapis", "zone": { "x": 30, "y": 70, "l": 40, "h": 20 }, "vide": "Un paillasson usé." }] },
-    { "id": "cuisine", "nom": "Cuisine", "liaisons": ["entree"], "plan": { "x": 3, "y": 0, "l": 3, "h": 4 },
+    { "id": "cuisine", "nom": "Cuisine", "site": "maison", "liaisons": ["entree"], "plan": { "x": 3, "y": 0, "l": 3, "h": 4 },
       "elements": [
         { "id": "cuisine-table", "nom": "Table", "type": "table", "zone": { "x": 20, "y": 40, "l": 60, "h": 30 } },
         { "id": "cuisine-poubelle", "nom": "Poubelle", "type": "corbeille", "zone": { "x": 80, "y": 60, "l": 15, "h": 30 } }
       ] },
-    { "id": "jardin", "nom": "Jardin", "liaisons": ["entree"], "plan": { "x": 6, "y": 0, "l": 2, "h": 4 },
-      "elements": [{ "id": "jardin-banc", "nom": "Banc", "type": "banc", "zone": { "x": 10, "y": 50, "l": 50, "h": 25 } }] }
+    { "id": "jardin", "nom": "Jardin", "site": "maison", "liaisons": ["entree"], "plan": { "x": 6, "y": 0, "l": 2, "h": 4 },
+      "elements": [{ "id": "jardin-banc", "nom": "Banc", "type": "banc", "zone": { "x": 10, "y": 50, "l": 50, "h": 25 } }] },
+    { "id": "boutique", "nom": "Boutique", "site": "boulangerie", "entree": true, "liaisons": ["fournil"], "plan": { "x": 0, "y": 0, "l": 3, "h": 3 },
+      "elements": [{ "id": "boutique-comptoir", "nom": "Comptoir", "type": "console", "zone": { "x": 20, "y": 30, "l": 60, "h": 25 } }] },
+    { "id": "fournil", "nom": "Fournil", "site": "boulangerie", "liaisons": ["boutique"], "plan": { "x": 3, "y": 0, "l": 2, "h": 3 },
+      "elements": [{ "id": "fournil-four", "nom": "Four", "type": "fourneau", "zone": { "x": 15, "y": 15, "l": 60, "h": 40 } }] }
   ],
   "personnages": [
     { "id": "lea", "nom": "Léa", "presentation": "La cousine, gourmande.", "jouable": true, "caractere": "Rieuse, parle vite.",
@@ -38,7 +46,10 @@
       "secours": { "defaut": ["Je viens d'arriver, je ne sais rien."], "esquive": ["Demandez plutôt aux enfants."] } },
     { "id": "mamie", "nom": "Mamie", "presentation": "Elle a fait le gâteau.", "jouable": false, "caractere": "Douce, un peu sourde.",
       "sait": ["Le gâteau était entier à 15 h."], "emploiDuTemps": { "1": "cuisine" },
-      "secours": { "defaut": ["Mon pauvre gâteau…"], "esquive": ["Comment ? Parlez plus fort."] } }
+      "secours": { "defaut": ["Mon pauvre gâteau…"], "esquive": ["Comment ? Parlez plus fort."] } },
+    { "id": "boulanger", "nom": "Le boulanger", "presentation": "Il a vendu la génoise du matin.", "jouable": false, "caractere": "Jovial, farineux.",
+      "sait": ["Mamie a acheté une génoise à 9 h."], "emploiDuTemps": { "1": "boutique" },
+      "secours": { "defaut": ["Une belle génoise, toute fraîche !"], "esquive": ["Moi, je vends le pain, c'est tout."] } }
   ],
   "verite": {
     "coupable": "lea",
@@ -52,7 +63,8 @@
   "indices": [
     { "id": "assiette-vide", "nom": "Assiette vide", "texte": "L'assiette du gâteau est vide, une fourchette manque.", "lieu": "cuisine", "element": "cuisine-table", "prouve": "Le gâteau a été emporté.", "vrai": true },
     { "id": "miettes-banc", "nom": "Miettes sur le banc", "texte": "Des miettes de génoise sur le banc du jardin.", "lieu": "jardin", "element": "jardin-banc", "prouve": "Le gâteau a été mangé au jardin.", "vrai": true, "accuse": ["lea"] },
-    { "id": "emballage", "nom": "Emballage", "texte": "Un emballage de biscuit dans la poubelle.", "lieu": "cuisine", "element": "cuisine-poubelle", "prouve": "Rien : fausse piste.", "vrai": false, "apparition": { "difficultes": ["normale", "difficile"] } }
+    { "id": "emballage", "nom": "Emballage", "texte": "Un emballage de biscuit dans la poubelle.", "lieu": "cuisine", "element": "cuisine-poubelle", "prouve": "Rien : fausse piste.", "vrai": false, "apparition": { "difficultes": ["normale", "difficile"] } },
+    { "id": "ticket", "nom": "Ticket de caisse", "texte": "Un ticket du matin : une génoise, 9 h 02.", "lieu": "boutique", "element": "boutique-comptoir", "prouve": "Le gâteau a bien été acheté le matin.", "vrai": true }
   ],
   "evenements": [
     { "id": "depart", "tour": 0, "texte": "Dimanche, 16 h. Le gâteau de Mamie a disparu de la table de la cuisine." },

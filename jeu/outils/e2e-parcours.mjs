@@ -228,6 +228,21 @@ export async function parcours({ site, hote: emailHote, ami: emailAmi = AMI, jou
     await ami.page.goto(`${site}/partie/${soiree.id}/messages`);
     await ami.page.getByText("J'ai trouvé une assiette vide en cuisine.").first().waitFor();
 
+    etape("changement de site (ami : flèches, clavier, déplacement par l'entrée)");
+    const a = ami.page;
+    await a.goto(`${site}/partie/${soiree.id}/plan`);
+    await a.getByRole("button", { name: "Lieu suivant : La boulangerie" }).click();
+    await a.getByRole("heading", { name: "La boulangerie", exact: true }).waitFor();
+    await a.locator('.zone-piece[aria-label^="Fournil"]').click();
+    await a.getByText(/vous arrivez par « Boutique »/).waitFor();
+    await a.getByRole("button", { name: "Y aller (1 action)" }).click();
+    await a.getByRole("heading", { name: "Vous êtes : Fournil" }).waitFor();
+    await a.getByRole("button", { name: "Lieu précédent : La maison" }).focus();
+    await a.keyboard.press("ArrowLeft");
+    await a.getByRole("heading", { name: "La maison", exact: true }).waitFor();
+    await a.getByRole("button", { name: "La boulangerie, vous êtes ici" }).click();
+    await a.getByRole("heading", { name: "La boulangerie", exact: true }).waitFor();
+
     etape("indice montré à l'ami");
     await h.goto(`${site}/partie/${soiree.id}/indices`);
     await h.getByRole("button", { name: "Montrer à…" }).first().click();
