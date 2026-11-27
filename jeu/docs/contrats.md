@@ -38,35 +38,44 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 
 | Route | Corps | Réponse |
 |---|---|---|
-| `POST /api/auth/code` | `{ email }` | 204 (même réponse que l'adresse existe ou non) ; 429 au-delà de 3 envois/h |
+| `POST /api/auth/code` | `{ email }` | 204 (même réponse que l'adresse existe ou non) ; 429 au-delà de 3 envois/h par adresse ou 20/h par IP |
 | `POST /api/auth/verifier` | `{ email, code }` | `{ compte }` + cookie de session (90 j) ; 400 `code_invalide` / `code_expire` |
 | `POST /api/auth/deconnexion` | — | 204, cookie effacé |
 | `GET /api/moi` | — | `{ compte }` |
 | `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
-| `DELETE /api/moi` | — | 204 ; compte, sessions et participations supprimés |
+| `DELETE /api/moi` | — | 204 (403 pour le dernier admin) ; compte, sessions, participations et parties non lancées supprimés ; dans une partie en cours, `Partie.quitter` puis participation conservée et compte anonymisé (sans e-mail ni session) : le joueur devient « Joueur parti » |
 
-`compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie.
+`compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie
+(409 `conflit` sinon, au changement de pseudo comme en rejoignant). Le compte est créé à la première vérification d'un code.
 
 ### Parties (lot A)
 
 | Route | Corps | Réponse |
 |---|---|---|
-| `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement) |
+| `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement ; scénarios publics, partagés entre hôtes ou à soi) |
 | `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
-| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` | `{ partie: resumePartie }` |
-| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) |
+| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
+| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) ; 429 au-delà de 30 / 10 min par IP (avec `rejoindre`) |
 | `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote } ] }` |
-| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` |
+| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` ; 429 (plafond par IP partagé avec les invitations) |
 | `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
-| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` |
+| `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits ou un inscrit sans pseudo |
 
 `resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
-`id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>`.
+`id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>` (casse indifférente).
+Pendant un lancement (verrou `lance_le` posé, état encore `attente`), rejoindre, exclure et changer de pseudo répondent
+409 `partie_lancee` ; un arrêt par l'admin pendant le lancement fait répondre 409 `conflit` à `lancer`.
+L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
 
 ### Administration (lots A et C)
 
-`GET|POST /api/admin/hotes` (`{ email }`), `DELETE /api/admin/hotes/:compte`, `POST /api/admin/parties/:id/arreter`,
-`PUT /api/admin/scenarios/:scenario` (scénario complet, validé par le schéma puis le vérificateur, stocké dans D1),
+`GET /api/admin/hotes` → `{ hotes: [ { id, email, pseudo, role } ] }` ; `POST /api/admin/hotes` `{ email }` → `{ hote }`
+(compte créé au besoin) ; `DELETE /api/admin/hotes/:compte` → 204 (rôle joueur ; 403 pour un admin ; ses parties en attente restent gérables par
+l'admin) ;
+`POST /api/admin/parties/:id/arreter` → `{ partie }` (état `arretee`) ;
+`PUT /api/admin/scenarios/:scenario[?visibilite=prive|hotes|public]` (scénario complet, validé par le schéma puis le
+vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à la création) → `{ scenario: { id, fiche, visibilite } }`
+(400 `requete_invalide` avec les erreurs dans `details`) ;
 `GET /api/admin/ia` (`{ jour, appels, coutEstime, plafonds, parFournisseur }`).
 
 ### Jeu (lot B, relayé au Durable Object)
@@ -117,9 +126,20 @@ Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'
 position : portraits, liste du vote) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
 falsifié a la même forme qu'un vrai.
 
-`revelation` = `{ coupable, votes: [ { compteId, pseudo, coupable, justification, juste, note } ], commentaire,
-chronologie: [ { heure, lieu, personnage, fait } ], recaps: [ { compteId, actions, indices, echanges: [compteId] } ],
-titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail } ] }`.
+`moi.personnage.role` vaut `coupable` pour le joueur qui a reçu `verite.coupable` (sa fiche `sait` reprend alors ses
+propres secrets), `suspect` sinon. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
+`GET …/messages` → `conversations: [ { compteId, pseudo, nonLus, dernier: { texte, le, deMoi } } ]`, `messages: [ { id, de, a,
+texte, le, tour } ]` (fil avec `avec`, marqué lu). Donner ou montrer un indice et écrire sont gratuits ; le vote est ouvert
+pendant le dernier tour (`phase: "vote"`). À l'heure limite ou dès que tous les joueurs restants ont voté, la phase passe
+à `cloture` (votes clos, toute action refusée en 409 `action_impossible`) le temps que l'IA écrive la révélation, puis à
+`revelation`.
+
+`revelation` = `{ coupable: { id, nom, compteId, mobile, modeOperatoire }, votes: [ { compteId, pseudo, coupable, justification, juste, note } ],
+commentaire, chronologie: [ { heure, lieu, nomLieu, personnage, fait } ],
+recaps: [ { compteId, pseudo, personnage, actions: [ { tour, type, cible } ], indices: [ { id, nom } ], echanges: [compteId] } ],
+titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail: { bonCoupable, justification, objectif, trompes } } ] }`.
+Titres : `fin-limier`, `meilleur-menteur`, `fausse-piste`. Barème : `POINTS` de `worker/src/moteur/revelation.js` (note de
+justification de 0 à 5 par `ia.juger`).
 
 ### Alertes et journal (lot F)
 
@@ -131,16 +151,33 @@ titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail } ] }`.
 Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par le Worker, seule à écrire l'état de jeu
 (stockage SQLite du Durable Object). Méthodes :
 
-- `initialiser({ partie, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })` → `{ prochainTourLe }` ;
+- `initialiser({ partie: { id, titre, scenario, hoteId }, scenario, joueurs: [ { compteId, pseudo, personnage? } ], reglages, maintenant })`
+  → `{ prochainTourLe }` (`scenario` : contenu complet ; `reglages` : ceux de `resumePartie` ; idempotent : une partie
+  déjà initialisée renvoie son échéance) ;
 - `vue(compteId)` → `vueJoueur` ;
 - `agir(compteId, demande)` → `{ resultat, vue }`, où `demande` reprend le corps des routes de jeu avec `{ route, … }` ;
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
   `parties.prochain_tour_le` est échu, il applique le tour, fait écrire les récits (module ia) et rend la main au lot F
   pour les alertes ;
-- `exporter()` → état complet (tests, administration).
+- `journal(compteId)` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (marque le journal lu ; lu par
+  la route du lot F) ;
+- `quitter(compteId)` → `{ parti: true }` (idempotent) : appelé par le lot A pour chaque partie en cours, avant
+  d'anonymiser le compte (sa participation reste dans D1) ; le joueur devient « Joueur parti », son personnage reste en place, il ne compte plus dans « tous
+  ont voté » et ne reçoit plus ni récit ni message ;
+- `exporter()` → `{ etat, scenarioId }` (réservé à l'administration et aux tests, jamais exposé à un joueur).
+
+Une erreur métier n'est pas levée à travers le RPC : la méthode renvoie `{ erreur: { code, message } }`, que `jeu.js`
+transforme en réponse d'erreur. `agir` renvoie la réponse de la route (`{ resultat, vue }` pour `actions`, `{ reponse,
+questionsRestantes, vue }` pour `questions`, `{ vue }` pour donner / montrer, `{ message }`, `{ vote }`, `revelation`) ;
+`route` vaut `actions`, `questions`, `donner`, `montrer`, `messages`, `lire_messages`, `vote` ou `revelation`. Le Durable
+Object programme son alarme à chaque échéance (tour suivant ou finale) : c'est elle qui fait avancer la partie et écrire
+les récits (au plus 4 en parallèle) ; la tâche planifiée (`avancer`) reste un filet de secours. Si un joueur appelle `vue`,
+`agir` ou `journal` après l'échéance, le tour avance d'abord et les récits partent dans l'alarme. Après chaque tour (et une fois à la révélation), le
+Durable Object appelle `apresTour(env, partie, recits)` d'`alertes.js` (lot F) avec `partie` = `{ id, titre, etat, phase,
+tour, nbTours, prochainTourLe, joueurs: [ { compteId, pseudo, parti } ] }` et `recits` = `[ { compteId, pseudo, tour, texte } ]`.
 
 La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous Node sans Cloudflare :
-`partie.js` ne fait que charger l'état, appeler le moteur, enregistrer. Le hasard passe par un générateur à graine
+`partie.js` ne fait que fournir le stockage à `moteur/deroulement.js` (appels à l'IA, finale, mise à jour de D1). Le hasard passe par un générateur à graine
 (stockée dans l'état) pour rejouer une partie à l'identique.
 
 ## Module ia (lot C)
@@ -152,6 +189,12 @@ La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous N
 - `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
 - `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
 
+Les contextes sont construits par le moteur (`worker/src/moteur/contextes.js`) : `contextePersonnage` (`personnage`
+avec `sait`, `cache`, `objectifSecret`, `secours` ; `temoin`, `memoire`, `indiceMontre`, `cede` (secrets cédés devant
+l'indice montré), `interlocuteur`, `ton`, `bavard`), `contexteRecit` (`faits`, `croises`, `evenements`, `joueur`, `ton`),
+`contexteRevelation` et `contexteJugement` (`type` : `justification` ou `objectif`, `bareme: 5` ; seuls à contenir la vérité,
+construits après la clôture des votes).
+
 Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.
 Contrôle de sortie (secrets interdits du scénario), plafonds (table D1 `ia_usage`) et réponses de secours du scénario
 sont dans ce module : au-delà d'un plafond ou en cas d'échec, la réponse de secours est renvoyée (`source: "secours"`),
@@ -159,8 +202,10 @@ le jeu reste jouable. `iaSimulee()` sert aux tests.
 
 ## E-mails (lots A et F)
 
-Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAIL_FROM`. Un seul module
-`worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })`. E-mails : code de connexion, lancement de partie,
+Envoi par l'API Brevo (`BREVO_API_KEY`, secret du Worker), expéditeur `env.EMAIL_FROM` / `env.EMAIL_NOM`. Un seul module
+`worker/src/email.js` : `envoyerEmail(env, { a, sujet, texte, html })` → `{ envoye }` (lève `ErreurApi` si la clé manque ou
+si Brevo refuse). `env.EMAIL_MODE` : `test` (défaut) = envoi aux seuls comptes `admin`, les autres sont journalisés et
+ignorés sans erreur ; `ouvert` = envoi normal ; `console` = développement local, contenu journalisé. E-mails : code de connexion, lancement de partie,
 récit du tour (au plus un par jour et par partie, lien de désinscription signé).
 
 ## Thème (lot D)

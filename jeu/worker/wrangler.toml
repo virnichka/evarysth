@@ -11,6 +11,8 @@ preview_urls = false
 IA_FOURNISSEUR = "workers-ai"
 EMAIL_FROM = "jeu@evarysth.fr"
 EMAIL_NOM = "Evarysth — Enquêtes"
+# "test" : e-mails envoyés aux seuls comptes admin (les autres sont journalisés et ignorés) ; "ouvert" : envoi normal.
+EMAIL_MODE = "test"
 SITE_URL = "https://jeu.evarysth.fr"
 
 [[d1_databases]]
