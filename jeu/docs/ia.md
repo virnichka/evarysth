@@ -21,8 +21,10 @@ Réglage par variables du Worker (`worker/wrangler.toml`, section `[vars]`), san
 - `IA_FOURNISSEUR` : `workers-ai` (par défaut, liaison `AI`, aucune clé), `gemini` (secret `GEMINI_API_KEY`), `claude`
   (secret `ANTHROPIC_API_KEY`), `simulee`. Sans clé ou sans liaison, le module se replie sur Workers AI, puis sur l'IA
   simulée. Gemini et Claude sont prêts mais hors V1 (non essayés en conditions réelles).
-- `IA_MODELE` : modèle du fournisseur choisi. Par défaut `@cf/google/gemma-4-26b-a4b-it` (multilingue, disponible sur
-  l'offre gratuite, 9 091 / 27 273 neurones par million de jetons d'entrée / sortie, soit ≈ 10 neurones par question).
+- `IA_MODELE` : modèle du fournisseur choisi. Par défaut `@cf/mistralai/mistral-small-3.1-24b-instruct`, retenu par
+  l'essai comparatif (workflow « Essai IA du jeu ») : français naturel, reste dans son rôle, cède devant la preuve, refuse
+  les tentatives d'extraction, ≈ 1,6 s et ≈ 19 neurones par appel (≈ 400 appels par jour sous le plafond de 8 000).
+  Gemma 4 et gpt-oss-20b, modèles à raisonnement, rendent des réponses vides avec ces consignes (repli sur le secours).
 - `IA_PRIX_ENTREE`, `IA_PRIX_SORTIE` (facultatifs) : euros par million de jetons, pour estimer le coût de Gemini ou Claude.
 
 Changer de fournisseur : modifier `IA_FOURNISSEUR` et `IA_MODELE`, ajouter la clé éventuelle dans le coffre du Worker

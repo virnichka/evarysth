@@ -6,7 +6,7 @@ import { genererSimule } from "./simulee.js";
 
 /** Modèle par défaut de chaque fournisseur (remplacé par env.IA_MODELE). */
 export const MODELES = {
-  "workers-ai": "@cf/google/gemma-4-26b-a4b-it",
+  "workers-ai": "@cf/mistralai/mistral-small-3.1-24b-instruct",
   gemini: "gemini-2.5-flash",
   claude: "claude-haiku-5-5",
   simulee: "simulee",
