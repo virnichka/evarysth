@@ -1,0 +1,363 @@
+// Moteur de jeu (lot B) : parties simulées de bout en bout avec scenarios/exemple.json et l'IA simulée.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { DatabaseSync } from "node:sqlite";
+import {
+  creerEtat, agir, avancerTour, vueJoueur, contextePersonnage, contexteRecit, prochaineHeure, tourReel, ErreurJeu,
+} from "../worker/src/moteur/index.js";
+import { Deroulement } from "../worker/src/moteur/deroulement.js";
+import { iaSimulee } from "../worker/src/ia/index.js";
+import { routes } from "../worker/src/jeu.js";
+
+const JEU = join(dirname(fileURLToPath(import.meta.url)), "..");
+const exemple = () => JSON.parse(readFileSync(join(JEU, "scenarios/exemple.json"), "utf8"));
+const MIN = 60_000;
+const T0 = Date.UTC(2026, 10, 27, 9, 0); // vendredi 27 novembre 2026, 10 h à Paris
+
+/** Faux D1 minimal sur node:sqlite (migrations du jeu), API prepare().bind().first/all/run. */
+function fauxD1() {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(join(JEU, "worker/migrations/0001_socle.sql"), "utf8"));
+  return {
+    sqlite: db,
+    prepare(sql) {
+      let args = [];
+      const st = {
+        bind: (...a) => ((args = a), st),
+        first: async () => db.prepare(sql).get(...args) ?? null,
+        all: async () => ({ results: db.prepare(sql).all(...args) }),
+        run: async () => (db.prepare(sql).run(...args), { success: true }),
+      };
+      return st;
+    },
+  };
+}
+function stockMemoire() {
+  const m = new Map();
+  return { lire: (c) => (m.has(c) ? structuredClone(m.get(c)) : null), ecrire: (c, v) => m.set(c, structuredClone(v)) };
+}
+function preparerD1(db, id, comptes, etat = "en_cours") {
+  for (const c of comptes) db.sqlite.prepare("INSERT INTO comptes (id, email, pseudo, cree_le) VALUES (?, ?, ?, 0)").run(c, `${c}@exemple.fr`, c);
+  db.sqlite.prepare("INSERT INTO scenarios (id, titre, fiche, contenu, maj_le) VALUES ('exemple', 'x', '{}', '{}', 0)").run();
+  db.sqlite.prepare("INSERT INTO parties (id, hote_id, scenario_id, etat, reglages, titre, cree_le) VALUES (?, ?, 'exemple', ?, '{}', 'x', 0)").run(id, comptes[0], etat);
+  for (const c of comptes) db.sqlite.prepare("INSERT INTO participations (partie_id, compte_id, rejoint_le) VALUES (?, ?, 0)").run(id, c);
+}
+function partieSimulee({ duree = "soiree", joueurs = [{ compteId: "c_a", pseudo: "Julie" }, { compteId: "c_b", pseudo: "Marc" }], scenario = exemple(), apresTour } = {}) {
+  const horloge = { t: T0 };
+  const db = fauxD1();
+  preparerD1(db, "K7RX", joueurs.map((j) => j.compteId));
+  const d = new Deroulement({ stock: stockMemoire(), ia: iaSimulee(), db, horloge: () => horloge.t, apresTour });
+  return { d, db, horloge, scenario, joueurs, reglages: { mode: "suspects", duree, ton: "humour", difficulte: "normale" } };
+}
+const ok = (r) => { assert.ok(!r?.erreur, JSON.stringify(r?.erreur)); return r; };
+
+/** Clés et textes que seule la vérité (ou la fiche d'un autre) contient : aucun ne doit apparaître dans une vue. */
+function verifierVue(vue, scenario, compteId, etat) {
+  const json = JSON.stringify(vue);
+  for (const cle of ["verite", "chronologie", "cache", "vrai", "prouve", "accuse", "disculpe", "emploiDuTemps", "secours", "caractere", "garde", "mobile", "modeOperatoire", "temoins", "mensonge", "cedeSi", "aveu"]) {
+    assert.ok(!json.includes(`"${cle}":`), `clé « ${cle} » dans la vue de ${compteId}`);
+  }
+  const v = scenario.verite;
+  for (const t of [v.mobile, v.modeOperatoire, ...v.chronologie.map((f) => f.fait)]) assert.ok(!json.includes(t), `vérité dans la vue : ${t}`);
+  const moi = etat.joueurs[compteId];
+  for (const p of scenario.personnages) {
+    if (p.id === moi.personnage) continue;
+    for (const s of p.cache || []) for (const t of [s.texte, s.mensonge, s.aveu]) assert.ok(!t || !json.includes(t), `secret de ${p.id} dans la vue de ${compteId}`);
+    assert.ok(!p.objectifSecret || !json.includes(p.objectifSecret), `objectif de ${p.id} visible`);
+    for (const s of p.sait) assert.ok(!json.includes(s), `ce que sait ${p.id} visible`);
+  }
+  for (const i of scenario.indices) if (!moi.indices.some((x) => x.id === i.id)) assert.ok(!json.includes(i.texte), `indice ${i.id} non trouvé visible`);
+  for (const pr of vue.presents) if (!pr.joueur && pr.lieu === vue.moi.lieu) assert.equal(etat.pnj[pr.id].lieu, vue.moi.lieu);
+  for (const [pid, p] of Object.entries(etat.pnj)) {
+    if (p.lieu === moi.lieu) assert.ok(vue.presents.some((x) => x.id === pid), `${pid} présent mais invisible`);
+    else assert.ok(!vue.presents.some((x) => x.id === pid && x.lieu === moi.lieu), `${pid} affiché à tort`);
+  }
+}
+
+test("tours base 5 et heure du récit à Paris", () => {
+  assert.deepEqual([1, 2, 3, 4, 5].map((t) => tourReel(t, 3)), [1, 2, 2, 3, 3]);
+  assert.deepEqual([0, 1, 5].map((t) => tourReel(t, 5)), [0, 1, 5]);
+  assert.equal(new Date(prochaineHeure(T0, "20:00", "Europe/Paris")).toISOString(), "2026-11-27T19:00:00.000Z");
+  const ete = Date.UTC(2026, 6, 1, 19, 30); // 21 h 30 à Paris en été
+  assert.equal(new Date(prochaineHeure(ete, "20:00", "Europe/Paris")).toISOString(), "2026-07-02T18:00:00.000Z");
+});
+
+test("attribution : le coupable va à un joueur, l'attribution de l'hôte est respectée, même graine = même partie", () => {
+  const s = exemple();
+  const j = [{ compteId: "a", pseudo: "A" }, { compteId: "b", pseudo: "B" }];
+  for (let g = 0; g < 20; g++) {
+    const e = creerEtat(s, { mode: "suspects", duree: "soiree" }, j, g, { maintenant: T0 });
+    const roles = Object.values(e.joueurs).map((x) => x.personnage).sort();
+    assert.deepEqual(roles, ["lea", "tom"]);
+    assert.deepEqual(Object.keys(e.pnj), ["mamie"]);
+    assert.equal(e.nbTours, 5);
+  }
+  const imposee = creerEtat(s, { mode: "suspects", duree: "3j" }, [{ ...j[0], personnage: "tom" }, j[1]], 1, { maintenant: T0 });
+  assert.equal(imposee.joueurs.a.personnage, "tom");
+  assert.equal(imposee.joueurs.b.personnage, "lea");
+  assert.equal(imposee.nbTours, 3);
+  assert.deepEqual(creerEtat(s, {}, j, "x", { maintenant: T0 }), creerEtat(s, {}, j, "x", { maintenant: T0 }));
+  assert.throws(() => creerEtat(s, {}, [...j, { compteId: "c" }, { compteId: "d" }], 1), ErreurJeu);
+});
+
+test("partie Soirée à 2 joueurs, de bout en bout jusqu'à la révélation", async () => {
+  const recus = [];
+  const p = partieSimulee({ apresTour: async (partie, recits) => recus.push({ partie, recits }) });
+  const { d, horloge, scenario } = p;
+  const init = ok(await d.initialiser({ partie: { id: "K7RX", titre: "Le gâteau disparu" }, scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 7 }));
+  assert.equal(init.prochainTourLe, T0 + 20 * MIN);
+  const etat0 = d.exporter().etat;
+  const coupable = etat0.ordre.find((c) => etat0.joueurs[c].personnage === "lea");
+  const enqueteur = etat0.ordre.find((c) => c !== coupable);
+
+  let v = ok(await d.vue(enqueteur));
+  assert.equal(v.partie.tour, 1);
+  assert.equal(v.partie.phase, "jeu");
+  assert.equal(v.moi.lieu, "entree");
+  assert.equal(v.moi.actionsRestantes, 3);
+  assert.equal(v.moi.personnage.role, "suspect");
+  assert.equal(ok(await d.vue(coupable)).moi.personnage.role, "coupable");
+  assert.equal(v.journal.dernierTour, 0);
+  assert.ok(!v.presents.some((x) => x.id === "mamie"), "Mamie (cuisine) invisible depuis l'entrée");
+  assert.equal(v.plan.lieux.find((l) => l.id === "cuisine").elements.length, 0, "pièce inexplorée sans éléments");
+
+  // Tour 1 : fouille vide, déplacement, fouille, interrogatoire.
+  let r = ok(await d.agir(enqueteur, { route: "actions", type: "fouiller", element: "entree-paillasson" }));
+  assert.equal(r.resultat.texte, "Un paillasson usé.");
+  r = ok(await d.agir(enqueteur, { route: "actions", type: "deplacer", lieu: "cuisine" }));
+  assert.ok(r.vue.presents.some((x) => x.id === "mamie" && x.lieu === "cuisine"));
+  r = ok(await d.agir(enqueteur, { route: "actions", type: "fouiller", element: "cuisine-table" }));
+  assert.deepEqual(r.resultat.indices.map((i) => i.id), ["assiette-vide"]);
+  assert.equal((await d.agir(enqueteur, { route: "actions", type: "interroger", personnage: "mamie" })).erreur.code, "plus_d_actions");
+  assert.equal((await d.agir(enqueteur, { route: "questions", personnage: "mamie", texte: "Vous avez vu ?" })).erreur.code, "action_impossible");
+  assert.equal((await d.agir(enqueteur, { route: "revelation" })).erreur.code, "interdit");
+  assert.equal((await d.agir(enqueteur, { route: "vote", coupable: "lea", justification: "x" })).erreur.code, "action_impossible");
+
+  // Messages privés (gratuits) et indice montré.
+  const m = ok(await d.agir(enqueteur, { route: "messages", a: coupable, texte: "Tu étais où à 15 h ?" }));
+  assert.equal(m.message.de, enqueteur);
+  assert.equal(ok(await d.vue(coupable)).messagesNonLus, 1);
+  const lus = ok(await d.agir(coupable, { route: "lire_messages", avec: enqueteur }));
+  assert.equal(lus.messages.length, 1);
+  assert.equal(ok(await d.vue(coupable)).messagesNonLus, 0);
+  ok(await d.agir(enqueteur, { route: "montrer", indice: "assiette-vide", a: coupable }));
+  assert.ok(ok(await d.vue(coupable)).indices.some((i) => i.id === "assiette-vide" && i.de === enqueteur && i.origine === "montre"));
+  assert.ok(ok(await d.vue(enqueteur)).indices.some((i) => i.id === "assiette-vide"), "montrer : on le garde");
+
+  // Le tour avance quand un joueur ouvre la vue après l'échéance.
+  horloge.t = T0 + 20 * MIN + 1000;
+  v = ok(await d.vue(enqueteur));
+  assert.equal(v.partie.tour, 2);
+  assert.equal(v.moi.actionsRestantes, 3);
+  assert.equal(v.journal.dernierTour, 1);
+  assert.ok(v.journal.nonLu);
+  assert.equal(recus.length, 1);
+  assert.equal(recus[0].recits.length, 2);
+  assert.ok(recus[0].recits.find((x) => x.compteId === enqueteur).texte.includes("Assiette vide"));
+
+  // Tour 2 : interrogatoire de Mamie (toujours en cuisine), questions, puis le jardin par l'entrée.
+  r = ok(await d.agir(enqueteur, { route: "actions", type: "interroger", personnage: "mamie" }));
+  assert.equal(r.resultat.questionsRestantes, 3);
+  let q = ok(await d.agir(enqueteur, { route: "questions", personnage: "mamie", texte: "Qui a pris le gâteau ?" }));
+  assert.equal(q.questionsRestantes, 2);
+  assert.equal(q.reponse.texte, "Mon pauvre gâteau…");
+  q = ok(await d.agir(enqueteur, { route: "questions", personnage: "mamie", indice: "assiette-vide" }));
+  assert.equal(q.vue.moi.interrogatoire.questionsRestantes, 1);
+  r = ok(await d.agir(enqueteur, { route: "actions", type: "deplacer", lieu: "jardin" }));
+  assert.equal(r.vue.moi.interrogatoire, null, "un déplacement clôt l'interrogatoire");
+  r = ok(await d.agir(enqueteur, { route: "actions", type: "fouiller", element: "jardin-banc" }));
+  assert.deepEqual(r.resultat.indices.map((i) => i.id), ["miettes-banc"]);
+
+  // Tours 3 et 4 sans action, puis le dernier tour : vote.
+  for (const t of [2, 3, 4]) {
+    horloge.t = T0 + t * 20 * MIN + 1000;
+    assert.ok(ok(await d.avancer(horloge.t)) > horloge.t);
+  }
+  v = ok(await d.vue(coupable));
+  assert.equal(v.partie.tour, 5);
+  assert.equal(v.partie.phase, "vote");
+  assert.equal(v.vote.ouvert, true);
+  assert.equal(v.partie.voteLimite, T0 + 100 * MIN);
+  ok(await d.agir(coupable, { route: "vote", coupable: "mamie", justification: "Elle a fait le gâteau." }));
+  ok(await d.agir(coupable, { route: "vote", coupable: "tom", justification: "Il était dans l'entrée." }));
+  assert.equal(ok(await d.vue(coupable)).vote.monVote.coupable, "tom", "vote modifiable");
+  ok(await d.agir(enqueteur, { route: "vote", coupable: "lea", justification: "Les miettes sur le banc du jardin." }));
+
+  // Tous ont voté : révélation immédiate.
+  v = ok(await d.vue(enqueteur));
+  assert.equal(v.partie.phase, "revelation");
+  assert.equal(v.partie.etat, "finie");
+  const rev = ok(await d.agir(coupable, { route: "revelation" }));
+  assert.equal(rev.coupable.id, "lea");
+  assert.equal(rev.coupable.compteId, coupable);
+  assert.equal(rev.votes.length, 2);
+  assert.ok(rev.votes.find((x) => x.compteId === enqueteur).juste);
+  assert.equal(rev.chronologie.length, 2);
+  assert.deepEqual(rev.recaps.find((x) => x.compteId === enqueteur).echanges, [coupable]);
+  assert.ok(!JSON.stringify(rev.recaps).includes("Tu étais où"), "jamais le contenu des messages");
+  assert.deepEqual(rev.titres.map((t) => t.id), ["fin-limier", "meilleur-menteur", "fausse-piste"].filter((id) => id === "fin-limier"));
+  assert.equal(rev.scores.find((s) => s.compteId === enqueteur).detail.bonCoupable, 3);
+  assert.equal(rev.scores.find((s) => s.compteId === coupable).detail.trompes, 0);
+  assert.equal(p.db.sqlite.prepare("SELECT etat FROM parties WHERE id = 'K7RX'").get().etat, "finie");
+  assert.equal((await d.agir(enqueteur, { route: "actions", type: "deplacer", lieu: "entree" })).erreur.code, "action_impossible");
+  const journal = ok(await d.journal(enqueteur));
+  assert.deepEqual(journal.tours.map((x) => x.tour), [0, 1, 2, 3, 4]);
+  assert.ok(journal.tours.every((x) => x.recit));
+  assert.ok(journal.tours[0].evenements[0].includes("gâteau de Mamie a disparu"));
+  assert.ok(!ok(await d.vue(enqueteur)).journal.nonLu);
+});
+
+test("partie de 3 jours : avance seule à 20 h sans aucune action, jusqu'à la révélation", async () => {
+  const p = partieSimulee({ duree: "3j" });
+  const { d } = p;
+  const { prochainTourLe } = ok(await d.initialiser({ partie: { id: "K7RX", titre: "x" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 3 }));
+  assert.equal(new Date(prochainTourLe).toISOString(), "2026-11-27T19:00:00.000Z");
+  let ech = prochainTourLe;
+  const echeances = [];
+  for (let i = 0; i < 5 && ech; i++) {
+    ech = await d.avancer(ech + 3 * MIN); // la tâche planifiée passe quelques minutes après l'échéance
+    echeances.push(ech);
+  }
+  assert.deepEqual(echeances.slice(0, 2).map((x) => new Date(x).toISOString()), ["2026-11-28T19:00:00.000Z", "2026-11-29T19:00:00.000Z"]);
+  assert.equal(echeances[2], null);
+  const e = d.exporter().etat;
+  assert.equal(e.phase, "revelation");
+  assert.equal(e.revelation.votes.length, 0);
+  assert.equal(p.db.sqlite.prepare("SELECT etat FROM parties WHERE id = 'K7RX'").get().etat, "finie");
+  // Lancée à 19 h : le premier tour dure jusqu'au lendemain 20 h.
+  const tard = creerEtat(p.scenario, { duree: "3j" }, p.joueurs, 1, { maintenant: Date.UTC(2026, 10, 27, 18, 0) });
+  assert.equal(new Date(tard.prochainTourLe).toISOString(), "2026-11-28T19:00:00.000Z");
+});
+
+test("joueur inactif : actions perdues, personnage dans sa pièce ; compte supprimé : « Joueur parti »", async () => {
+  const p = partieSimulee();
+  const { d, horloge } = p;
+  ok(await d.initialiser({ partie: { id: "K7RX", titre: "x" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 1 }));
+  ok(await d.agir("c_a", { route: "actions", type: "deplacer", lieu: "jardin" }));
+  ok(await d.agir("c_b", { route: "actions", type: "deplacer", lieu: "cuisine" }));
+  horloge.t = T0 + 21 * MIN;
+  ok(await d.agir("c_a", { route: "actions", type: "deplacer", lieu: "entree" })); // fait avancer le tour d'abord
+  horloge.t = T0 + 41 * MIN;
+  p.db.sqlite.prepare("DELETE FROM participations WHERE compte_id = 'c_b'").run();
+  await d.avancer(horloge.t);
+  const e = d.exporter().etat;
+  assert.equal(e.tour, 3);
+  assert.equal(e.joueurs.c_b.lieu, "cuisine");
+  assert.equal(e.joueurs.c_b.actions, 3);
+  const v = ok(await d.vue("c_a"));
+  assert.equal(v.presents.find((x) => x.joueur?.compteId === "c_b").joueur.pseudo, "Joueur parti");
+  assert.ok(v.presents.some((x) => x.id === e.joueurs.c_b.personnage), "personnage conservé");
+  assert.equal(v.vote.inscrits, 1);
+  assert.equal((await d.agir("c_a", { route: "messages", a: "c_b", texte: "Hé" })).erreur.code, "action_impossible");
+});
+
+test("verrou : pièce fermée, chemin bloqué, ouverte par l'indice-clé", () => {
+  const s = exemple();
+  s.lieux.find((l) => l.id === "jardin").verrou = { indice: "assiette-vide", message: "La porte du jardin est fermée." };
+  const e = creerEtat(s, { duree: "soiree" }, [{ compteId: "a", pseudo: "A", personnage: "tom" }, { compteId: "b", pseudo: "B" }], 1, { maintenant: T0 });
+  assert.throws(() => agir(e, s, "a", { type: "deplacer", lieu: "jardin" }), (x) => x.code === "action_impossible" && x.message === "La porte du jardin est fermée.");
+  assert.equal(e.joueurs.a.actions, 3, "refus sans coût");
+  assert.equal(vueJoueur(e, s, "a").plan.lieux.find((l) => l.id === "jardin").verrouille, true);
+  agir(e, s, "a", { type: "deplacer", lieu: "cuisine" });
+  agir(e, s, "a", { type: "fouiller", element: "cuisine-table" });
+  const r = agir(e, s, "a", { type: "deplacer", lieu: "jardin" });
+  assert.deepEqual(r.resultat.deverrouille, ["jardin"]);
+  assert.equal(e.joueurs.a.lieu, "jardin");
+  assert.equal(vueJoueur(e, s, "b").plan.lieux.find((l) => l.id === "jardin").verrouille, false, "ouverte pour tous");
+  assert.throws(() => agir(e, s, "a", { type: "deplacer", lieu: "entree" }), (x) => x.code === "plus_d_actions");
+  assert.throws(() => agir(e, s, "b", { type: "fouiller", element: "jardin-banc" }), (x) => x.code === "action_impossible");
+  // Une pièce verrouillée ne se traverse pas : entrée fermée, cuisine → jardin impossible sans la clé.
+  const s2 = exemple();
+  s2.lieux.find((l) => l.id === "entree").verrou = { indice: "emballage" };
+  s2.lieux.find((l) => l.id === "entree").depart = false;
+  s2.lieux.find((l) => l.id === "cuisine").depart = true;
+  const e2 = creerEtat(s2, { duree: "soiree" }, [{ compteId: "a", pseudo: "A" }], 1, { maintenant: T0 });
+  assert.throws(() => agir(e2, s2, "a", { type: "deplacer", lieu: "jardin" }), (x) => x.code === "action_impossible");
+});
+
+test("difficulté et apparition : la fausse piste absente en Facile, présente en Normale", () => {
+  const s = exemple();
+  for (const [diff, attendu] of [["facile", 0], ["normale", 1]]) {
+    const e = creerEtat(s, { duree: "soiree", difficulte: diff }, [{ compteId: "a", pseudo: "A" }], 1, { maintenant: T0 });
+    agir(e, s, "a", { type: "deplacer", lieu: "cuisine" });
+    const r = agir(e, s, "a", { type: "fouiller", element: "cuisine-poubelle" });
+    assert.equal(r.resultat.indices.length, attendu, diff);
+  }
+  const s2 = exemple();
+  s2.indices.find((i) => i.id === "miettes-banc").apparition = { tourMin: 3, requiert: ["assiette-vide"] };
+  const e = creerEtat(s2, { duree: "soiree" }, [{ compteId: "a", pseudo: "A" }], 1, { maintenant: T0 });
+  agir(e, s2, "a", { type: "deplacer", lieu: "jardin" });
+  assert.equal(agir(e, s2, "a", { type: "fouiller", element: "jardin-banc" }).resultat.indices.length, 0, "trop tôt");
+  avancerTour(e, s2, T0 + 21 * MIN);
+  avancerTour(e, s2, T0 + 41 * MIN);
+  assert.equal(agir(e, s2, "a", { type: "fouiller", element: "jardin-banc" }).resultat.indices.length, 0, "prérequis manquant");
+});
+
+test("visibilité : aucune donnée de vérité dans aucune vue, quel que soit le joueur et le moment", async () => {
+  for (const graine of [1, 2, 3, 4]) {
+    const p = partieSimulee();
+    const { d, horloge } = p;
+    ok(await d.initialiser({ partie: { id: "K7RX", titre: "x" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine }));
+    const verifierTous = async () => {
+      const e = d.exporter().etat;
+      if (e.phase === "revelation") return;
+      for (const c of e.ordre) verifierVue(ok(await d.vue(c)), p.scenario, c, d.exporter().etat);
+    };
+    await verifierTous();
+    const plan = [["deplacer", "cuisine"], ["fouiller", "cuisine-table"], ["fouiller", "cuisine-poubelle"], ["deplacer", "jardin"], ["fouiller", "jardin-banc"]];
+    for (const [type, cible] of plan) {
+      await d.agir("c_a", { route: "actions", type, lieu: cible, element: cible });
+      await verifierTous();
+    }
+    for (let t = 1; t < 5; t++) {
+      horloge.t = T0 + t * 20 * MIN + 1;
+      await d.avancer(horloge.t);
+      await d.agir("c_b", { route: "actions", type: "deplacer", lieu: t % 2 ? "cuisine" : "entree" });
+      await verifierTous();
+    }
+  }
+});
+
+test("contexte d'un personnage pour l'IA : ce qu'il sait, jamais la solution", () => {
+  const s = exemple();
+  const e = creerEtat(s, { duree: "soiree" }, [{ compteId: "a", pseudo: "A", personnage: "tom" }, { compteId: "b", pseudo: "B" }], 1, { maintenant: T0 });
+  agir(e, s, "a", { type: "deplacer", lieu: "cuisine" });
+  agir(e, s, "a", { type: "fouiller", element: "cuisine-table" });
+  const ctx = contextePersonnage(e, s, "mamie", "a", { indice: "assiette-vide" });
+  const json = JSON.stringify(ctx);
+  assert.equal(ctx.personnage.nom, "Mamie");
+  assert.deepEqual(ctx.temoin.map((f) => f.heure), ["15:00"], "seulement les faits dont elle est témoin");
+  assert.equal(ctx.indiceMontre.id, "assiette-vide");
+  for (const t of [s.verite.mobile, s.verite.modeOperatoire, "Léa sort au jardin", "Elle a mangé le gâteau.", "Elle était au jardin", "Ne pas être démasquée", "Il a entendu"]) {
+    assert.ok(!json.includes(t), `fuite : ${t}`);
+  }
+  for (const cle of ["verite", "coupable", "chronologie", "indices", "garde", "emploiDuTemps"]) assert.ok(!json.includes(`"${cle}":`), cle);
+  // Léa (personnage de l'IA si personne ne la joue) connaît son propre secret, pas plus.
+  const e2 = creerEtat(s, { mode: "equipe", duree: "soiree" }, [{ compteId: "a", pseudo: "A", personnage: "tom" }], 1, { maintenant: T0 });
+  const lea = JSON.stringify(contextePersonnage(e2, s, "lea", "a"));
+  assert.ok(lea.includes("Elle a mangé le gâteau."));
+  assert.ok(!lea.includes(s.verite.mobile) && !lea.includes(s.verite.modeOperatoire));
+  // Récit : ce que le joueur a fait, rien d'un autre joueur.
+  const rec = JSON.stringify(contexteRecit(e, s, "b"));
+  assert.ok(!rec.includes("Assiette vide") && !rec.includes(s.verite.modeOperatoire));
+});
+
+test("routes de jeu : participation vérifiée dans D1, erreurs du contrat", async () => {
+  const p = partieSimulee();
+  ok(await p.d.initialiser({ partie: { id: "K7RX", titre: "x" }, scenario: p.scenario, joueurs: p.joueurs, reglages: p.reglages, maintenant: T0, graine: 1 }));
+  const env = { DB: p.db, PARTIE: { idFromName: (n) => n, get: () => p.d } };
+  const appel = (cle, compte, extra = {}) => routes[cle]({ env, params: { id: "K7RX", ...extra.params }, compte: { id: compte }, corps: extra.corps || {}, url: new URL("https://jeu.evarysth.fr/api/x") });
+  const vue = await appel("GET /api/parties/:id/etat", "c_a");
+  assert.equal(vue.moi.compteId, "c_a");
+  await assert.rejects(appel("GET /api/parties/:id/etat", "intrus"), (x) => x.code === "interdit");
+  p.db.sqlite.prepare("UPDATE participations SET exclu = 1 WHERE compte_id = 'c_b'").run();
+  await assert.rejects(appel("GET /api/parties/:id/etat", "c_b"), (x) => x.code === "interdit");
+  const r = await appel("POST /api/parties/:id/actions", "c_a", { corps: { type: "deplacer", lieu: "cuisine" } });
+  assert.equal(r.vue.moi.lieu, "cuisine");
+  await assert.rejects(appel("POST /api/parties/:id/actions", "c_a", { corps: { type: "voler" } }), (x) => x.code === "requete_invalide" && x.statut === 400);
+  await assert.rejects(appel("GET /api/parties/:id/revelation", "c_a"), (x) => x.code === "interdit");
+  await assert.rejects(appel("POST /api/parties/:id/indices/:indice/donner", "c_a", { params: { indice: "rien" }, corps: { a: "c_b" } }), (x) => x.code === "action_impossible" || x.code === "introuvable");
+});
