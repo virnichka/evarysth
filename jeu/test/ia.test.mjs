@@ -179,7 +179,7 @@ test("plafonds : par joueur, par partie et neurones du jour ; au-delà, secours 
     AI: { run: async () => ({ response: "Je n'ai pas quitté mon gâteau des yeux.", usage: { prompt_tokens: 1000, completion_tokens: 50 } }) } };
   const ia = creerIA(env);
   assert.equal(ia.fournisseur, "workers-ai");
-  assert.equal(ia.modele, "@cf/google/gemma-4-26b-a4b-it");
+  assert.equal(ia.modele, "@cf/mistralai/mistral-small-3.1-24b-instruct");
   const p = partie();
   assert.equal((await demander(ia, p, "Où étiez-vous ?")).source, "workers-ai");
   assert.equal((await demander(ia, p, "Vraiment ?")).source, "workers-ai");

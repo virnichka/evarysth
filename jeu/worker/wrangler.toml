@@ -9,7 +9,7 @@ preview_urls = false
 
 [vars]
 IA_FOURNISSEUR = "workers-ai"                 # workers-ai | gemini | claude | simulee (jeu/docs/ia.md)
-IA_MODELE = "@cf/google/gemma-4-26b-a4b-it"   # modèle du fournisseur choisi
+IA_MODELE = "@cf/mistralai/mistral-small-3.1-24b-instruct"   # modèle du fournisseur choisi (essai comparatif : jeu/docs/ia.md)
 IA_PLAFOND_JOUEUR = "40"                      # questions par joueur, par partie et par jour
 IA_PLAFOND_PARTIE = "300"                     # questions par partie et par jour
 IA_PLAFOND_NEURONES = "8000"                  # neurones Workers AI par jour (quota gratuit : 10 000)
