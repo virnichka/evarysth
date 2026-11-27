@@ -1,0 +1,725 @@
+{
+  "description": "Décor public du scénario « Very Bad Pirates » : ce que tout joueur voit à l'écran (sites, pièces, éléments, personnages). Aucune solution ici : le scénario complet est stocké côté serveur (D1). Le scénario privé reprend exactement ces identifiants.",
+  "id": "very-bad-pirates",
+  "fiche": {
+    "titre": "Very Bad Pirates",
+    "univers": "Le lendemain d'un anniversaire : un appartement, un bar, une boîte de nuit et un kebab",
+    "accroche": "Onze heures du matin. Les Pirates se réveillent dans l'appartement de leur capitaine, au lendemain de ses 30 ans, sans le moindre souvenir. Le salon est dévasté, une chèvre mâchonne le rideau de douche, des photos qui font exploser un couple tournent sur le compte de la bande, et la réserve du capitaine a disparu. Il va falloir reconstituer la nuit.",
+    "victime": "La nuit des Pirates",
+    "modes": [
+      "suspects"
+    ],
+    "joueurs": {
+      "min": 2,
+      "max": 8
+    },
+    "durees": [
+      "soiree",
+      "3j"
+    ],
+    "tons": [
+      "serieux",
+      "humour",
+      "parodie"
+    ],
+    "difficultes": [
+      "facile",
+      "normale",
+      "difficile"
+    ],
+    "identites": true
+  },
+  "habillage": {
+    "theme": "illustre",
+    "plan": {
+      "l": 10,
+      "h": 6
+    }
+  },
+  "regles": {
+    "actionsParTour": 4,
+    "questionsParInterrogatoire": 3
+  },
+  "sites": [
+    {
+      "id": "appart",
+      "nom": "L'appartement",
+      "description": "L'appartement du capitaine, au 4e étage. Il ressemble à un champ de bataille.",
+      "plan": {
+        "l": 10,
+        "h": 6
+      }
+    },
+    {
+      "id": "tonneau",
+      "nom": "Le Tonneau",
+      "description": "Le bar habituel de la bande, au coin de la rue.",
+      "plan": {
+        "l": 6,
+        "h": 4
+      }
+    },
+    {
+      "id": "galion",
+      "nom": "Le Galion",
+      "description": "La boîte de nuit du port, où la soirée a vraiment dérapé.",
+      "plan": {
+        "l": 9,
+        "h": 5
+      }
+    },
+    {
+      "id": "kebab",
+      "nom": "Le Sultan",
+      "description": "Le kebab ouvert jusqu'à 5 h, dernière escale de la nuit.",
+      "plan": {
+        "l": 5,
+        "h": 3
+      }
+    }
+  ],
+  "lieux": [
+    {
+      "id": "salon",
+      "nom": "Salon",
+      "description": "Canapé retourné, confettis partout, une guirlande « 30 ANS » pend du lustre.",
+      "site": "appart",
+      "depart": true,
+      "liaisons": [
+        "cuisine",
+        "balcon",
+        "chambre"
+      ],
+      "plan": {
+        "x": 0,
+        "y": 0,
+        "l": 5,
+        "h": 4
+      },
+      "elements": [
+        {
+          "id": "salon-canape",
+          "nom": "Canapé",
+          "type": "canape",
+          "zone": {
+            "x": 8,
+            "y": 50,
+            "l": 45,
+            "h": 30
+          },
+          "vide": "Des chips écrasées et une chaussette orpheline."
+        },
+        {
+          "id": "salon-tele",
+          "nom": "Télévision",
+          "type": "console",
+          "zone": {
+            "x": 55,
+            "y": 15,
+            "l": 35,
+            "h": 30
+          },
+          "vide": "Rien d'autre que de la poussière."
+        },
+        {
+          "id": "salon-table",
+          "nom": "Table basse",
+          "type": "table",
+          "zone": {
+            "x": 35,
+            "y": 72,
+            "l": 35,
+            "h": 20
+          },
+          "vide": "Des gobelets vides, beaucoup de gobelets vides."
+        }
+      ]
+    },
+    {
+      "id": "balcon",
+      "nom": "Balcon",
+      "description": "Vue sur la rue. Le balcon touche celui du voisin.",
+      "site": "appart",
+      "liaisons": [
+        "salon"
+      ],
+      "plan": {
+        "x": 0,
+        "y": 4,
+        "l": 5,
+        "h": 2
+      },
+      "elements": [
+        {
+          "id": "balcon-plantes",
+          "nom": "Jardinières",
+          "type": "pots",
+          "zone": {
+            "x": 10,
+            "y": 55,
+            "l": 35,
+            "h": 30
+          },
+          "vide": "De la terre et un bouchon de champagne."
+        },
+        {
+          "id": "balcon-gueridon",
+          "nom": "Guéridon",
+          "type": "gueridon",
+          "zone": {
+            "x": 60,
+            "y": 50,
+            "l": 25,
+            "h": 30
+          },
+          "vide": "Un cendrier plein à ras bord."
+        }
+      ]
+    },
+    {
+      "id": "cuisine",
+      "nom": "Cuisine",
+      "description": "L'évier déborde de verres. Ça sent le rhum et la pizza froide.",
+      "site": "appart",
+      "liaisons": [
+        "salon"
+      ],
+      "plan": {
+        "x": 5,
+        "y": 0,
+        "l": 3,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "cuisine-frigo",
+          "nom": "Frigo",
+          "type": "armoire",
+          "zone": {
+            "x": 8,
+            "y": 10,
+            "l": 25,
+            "h": 70
+          },
+          "vide": "Trois citrons et une sauce samouraï."
+        },
+        {
+          "id": "cuisine-poubelle",
+          "nom": "Poubelle",
+          "type": "corbeille",
+          "zone": {
+            "x": 75,
+            "y": 60,
+            "l": 18,
+            "h": 30
+          },
+          "vide": "Des cadavres de bouteilles."
+        }
+      ]
+    },
+    {
+      "id": "chambre",
+      "nom": "Chambre",
+      "description": "Le lit n'a pas servi. Quelqu'un a dormi dans l'armoire.",
+      "site": "appart",
+      "liaisons": [
+        "salon",
+        "salle-de-bain"
+      ],
+      "plan": {
+        "x": 5,
+        "y": 3,
+        "l": 3,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "chambre-chevet",
+          "nom": "Table de chevet",
+          "type": "chevet",
+          "zone": {
+            "x": 10,
+            "y": 50,
+            "l": 22,
+            "h": 30
+          },
+          "vide": "Un réveil débranché."
+        },
+        {
+          "id": "chambre-armoire",
+          "nom": "Armoire",
+          "type": "armoire",
+          "zone": {
+            "x": 55,
+            "y": 10,
+            "l": 35,
+            "h": 70
+          },
+          "vide": "Des vêtements en boule et un oreiller."
+        }
+      ]
+    },
+    {
+      "id": "salle-de-bain",
+      "nom": "Salle de bain",
+      "description": "Il y a une chèvre dans la baignoire. Une vraie.",
+      "site": "appart",
+      "liaisons": [
+        "chambre"
+      ],
+      "plan": {
+        "x": 8,
+        "y": 3,
+        "l": 2,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "sdb-baignoire",
+          "nom": "Baignoire",
+          "type": "coffre",
+          "zone": {
+            "x": 10,
+            "y": 50,
+            "l": 50,
+            "h": 35
+          },
+          "vide": "La chèvre vous regarde."
+        }
+      ]
+    },
+    {
+      "id": "bar-salle",
+      "nom": "Salle du bar",
+      "description": "Le Tonneau rouvre à peine. Le tableau des shots de la veille est encore à la craie.",
+      "site": "tonneau",
+      "entree": true,
+      "liaisons": [
+        "bar-cour"
+      ],
+      "plan": {
+        "x": 0,
+        "y": 0,
+        "l": 4,
+        "h": 4
+      },
+      "elements": [
+        {
+          "id": "bar-comptoir",
+          "nom": "Comptoir",
+          "type": "buffet",
+          "zone": {
+            "x": 15,
+            "y": 30,
+            "l": 60,
+            "h": 25
+          },
+          "vide": "Des sous-bocks et des rondelles de citron."
+        },
+        {
+          "id": "bar-banquette",
+          "nom": "Banquette",
+          "type": "canape",
+          "zone": {
+            "x": 10,
+            "y": 65,
+            "l": 45,
+            "h": 25
+          },
+          "vide": "Une écharpe qui n'est à personne de la bande."
+        }
+      ]
+    },
+    {
+      "id": "bar-cour",
+      "nom": "Arrière-cour",
+      "description": "Le coin fumeurs, entre les fûts vides.",
+      "site": "tonneau",
+      "liaisons": [
+        "bar-salle"
+      ],
+      "plan": {
+        "x": 4,
+        "y": 0,
+        "l": 2,
+        "h": 4
+      },
+      "elements": [
+        {
+          "id": "cour-banc",
+          "nom": "Banc",
+          "type": "gueridon",
+          "zone": {
+            "x": 15,
+            "y": 55,
+            "l": 45,
+            "h": 25
+          },
+          "vide": "Des mégots, rien de plus."
+        }
+      ]
+    },
+    {
+      "id": "vestiaire",
+      "nom": "Vestiaire",
+      "description": "Le vestiaire du Galion, où les objets perdus s'entassent.",
+      "site": "galion",
+      "entree": true,
+      "liaisons": [
+        "piste"
+      ],
+      "plan": {
+        "x": 0,
+        "y": 0,
+        "l": 2,
+        "h": 5
+      },
+      "elements": [
+        {
+          "id": "vestiaire-portants",
+          "nom": "Portants",
+          "type": "portemanteau",
+          "zone": {
+            "x": 10,
+            "y": 15,
+            "l": 50,
+            "h": 60
+          },
+          "vide": "Des blousons oubliés, pas un à vous."
+        },
+        {
+          "id": "vestiaire-guichet",
+          "nom": "Guichet",
+          "type": "console",
+          "zone": {
+            "x": 65,
+            "y": 40,
+            "l": 30,
+            "h": 25
+          },
+          "vide": "Un carnet de tickets entamé."
+        }
+      ]
+    },
+    {
+      "id": "piste",
+      "nom": "Piste de danse",
+      "description": "Lumières allumées, la piste colle sous les pieds.",
+      "site": "galion",
+      "liaisons": [
+        "vestiaire",
+        "carre-vip",
+        "toilettes"
+      ],
+      "plan": {
+        "x": 2,
+        "y": 0,
+        "l": 4,
+        "h": 5
+      },
+      "elements": [
+        {
+          "id": "piste-platines",
+          "nom": "Platines",
+          "type": "console",
+          "zone": {
+            "x": 35,
+            "y": 15,
+            "l": 35,
+            "h": 25
+          },
+          "vide": "Des câbles et un casque fêlé."
+        },
+        {
+          "id": "piste-sol",
+          "nom": "Sol de la piste",
+          "type": "tapis",
+          "zone": {
+            "x": 20,
+            "y": 60,
+            "l": 60,
+            "h": 30
+          },
+          "vide": "Des paillettes, partout."
+        }
+      ]
+    },
+    {
+      "id": "carre-vip",
+      "nom": "Carré VIP",
+      "description": "Banquettes de velours rouge, seaux à champagne vides.",
+      "site": "galion",
+      "liaisons": [
+        "piste"
+      ],
+      "plan": {
+        "x": 6,
+        "y": 0,
+        "l": 3,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "vip-table",
+          "nom": "Table basse",
+          "type": "table",
+          "zone": {
+            "x": 60,
+            "y": 60,
+            "l": 30,
+            "h": 25
+          },
+          "vide": "Des verres à moitié vides."
+        }
+      ]
+    },
+    {
+      "id": "toilettes",
+      "nom": "Toilettes",
+      "description": "Mieux vaut ne pas s'attarder.",
+      "site": "galion",
+      "liaisons": [
+        "piste"
+      ],
+      "plan": {
+        "x": 6,
+        "y": 3,
+        "l": 3,
+        "h": 2
+      },
+      "elements": [
+        {
+          "id": "wc-lavabo",
+          "nom": "Lavabo",
+          "type": "console",
+          "zone": {
+            "x": 15,
+            "y": 35,
+            "l": 35,
+            "h": 30
+          },
+          "vide": "Un savon fondu."
+        },
+        {
+          "id": "wc-fenetre",
+          "nom": "Fenêtre",
+          "type": "porte",
+          "zone": {
+            "x": 65,
+            "y": 15,
+            "l": 25,
+            "h": 45
+          },
+          "vide": "Une fenêtre étroite qui donne sur la rue."
+        }
+      ]
+    },
+    {
+      "id": "kebab-comptoir",
+      "nom": "Comptoir",
+      "description": "La broche tourne déjà. Mehmet vous reconnaît tout de suite.",
+      "site": "kebab",
+      "entree": true,
+      "liaisons": [
+        "kebab-arriere"
+      ],
+      "plan": {
+        "x": 0,
+        "y": 0,
+        "l": 3,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "kebab-caisse",
+          "nom": "Caisse",
+          "type": "buffet",
+          "zone": {
+            "x": 15,
+            "y": 30,
+            "l": 55,
+            "h": 25
+          },
+          "vide": "Des tickets de la veille."
+        },
+        {
+          "id": "kebab-tables",
+          "nom": "Tables",
+          "type": "table",
+          "zone": {
+            "x": 20,
+            "y": 65,
+            "l": 60,
+            "h": 25
+          },
+          "vide": "Des barquettes de frites froides."
+        }
+      ]
+    },
+    {
+      "id": "kebab-arriere",
+      "nom": "Arrière-salle",
+      "description": "Réserve de sauces, chaise de camping, lampe d'atelier.",
+      "site": "kebab",
+      "liaisons": [
+        "kebab-comptoir"
+      ],
+      "plan": {
+        "x": 3,
+        "y": 0,
+        "l": 2,
+        "h": 3
+      },
+      "elements": [
+        {
+          "id": "arriere-etabli",
+          "nom": "Établi",
+          "type": "etabli",
+          "zone": {
+            "x": 15,
+            "y": 40,
+            "l": 60,
+            "h": 30
+          },
+          "vide": "Des cartons de sauce blanche."
+        }
+      ]
+    }
+  ],
+  "personnages": [
+    {
+      "id": "capitaine",
+      "nom": "Hector Morvan",
+      "role": "{capitaine:celui|celle} dont c'est l'anniversaire",
+      "presentation": "{capitaine.prenom} a eu 30 ans hier soir. C'est chez {capitaine:lui|elle} que tout a commencé, et que tout s'est terminé.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#8a2b2b"
+      }
+    },
+    {
+      "id": "second",
+      "nom": "Inès Garnier",
+      "role": "{second:le meilleur ami|la meilleure amie} du capitaine",
+      "presentation": "{second.prenom} a organisé toute la soirée : la cagnotte, le gâteau, la tournée des bars. {second:Il|Elle} se sent responsable de tout.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#2b5f8a"
+      }
+    },
+    {
+      "id": "dj",
+      "nom": "Malo Fabre",
+      "role": "{dj:le DJ|la DJ} de la bande",
+      "presentation": "{dj.prenom} mixait au Galion hier soir. {dj:Il|Elle} filme tout, poste tout, et gère le compte Instagram des Pirates.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#6b2b8a"
+      }
+    },
+    {
+      "id": "coeur",
+      "nom": "Jade Perrin",
+      "role": "{coeur:le célibataire|la célibataire} de la bande",
+      "presentation": "{coeur.prenom} est {coeur:le seul célibataire|la seule célibataire} de la bande et le revendique. {coeur:Il|Elle} a disparu une bonne partie de la nuit.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#8a6b2b"
+      }
+    },
+    {
+      "id": "tresorier",
+      "nom": "Bastien Roche",
+      "role": "{tresorier:le trésorier|la trésorière} de la bande",
+      "presentation": "{tresorier.prenom} gère la cagnotte des Pirates pour le prochain voyage. Chaque euro est noté dans un carnet.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#2b8a5f"
+      }
+    },
+    {
+      "id": "sportif",
+      "nom": "Nora Lambert",
+      "role": "{sportif:le sportif|la sportive} de la bande",
+      "presentation": "{sportif.prenom} court un semi-marathon dimanche prochain. Hier soir, {sportif:il|elle} avait juré de « juste boire un verre ».",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#8a2b6b"
+      }
+    },
+    {
+      "id": "nouveau",
+      "nom": "Kenzo Marchal",
+      "role": "{nouveau:le petit nouveau|la petite nouvelle} de la bande",
+      "presentation": "{nouveau.prenom} est invité{nouveau:|e} chez les Pirates pour la première fois. {nouveau:Il|Elle} voulait faire bonne impression.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#2b8a8a"
+      }
+    },
+    {
+      "id": "sobre",
+      "nom": "Léonie Vasseur",
+      "role": "{sobre:celui|celle} qui devait rester sobre",
+      "presentation": "{sobre.prenom} devait rester sobre et ramener tout le monde. C'était le plan.",
+      "jouable": true,
+      "portrait": {
+        "teinte": "#5f8a2b"
+      }
+    },
+    {
+      "id": "camille",
+      "nom": "Camille",
+      "presentation": "La copine du capitaine. Arrivée à 10 h avec des croissants, elle a découvert les photos dans l'escalier.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#a0522d"
+      }
+    },
+    {
+      "id": "margaux",
+      "nom": "Margaux",
+      "presentation": "L'ex du capitaine. Personne ne l'avait invitée au Galion.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#7a4a8a"
+      }
+    },
+    {
+      "id": "gerard",
+      "nom": "Gérard",
+      "presentation": "Le voisin du dessous. Ses géraniums ont souffert cette nuit.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#4a4a4a"
+      }
+    },
+    {
+      "id": "rudy",
+      "nom": "Rudy",
+      "presentation": "Le barman du Tonneau. Il connaît la bande par cœur.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#8a5a2b"
+      }
+    },
+    {
+      "id": "bruno",
+      "nom": "Bruno",
+      "presentation": "Le videur du Galion. Deux mètres, une voix douce.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#2b2b6b"
+      }
+    },
+    {
+      "id": "mehmet",
+      "nom": "Mehmet",
+      "presentation": "Le patron du Sultan. Il a servi la bande à 4 h du matin.",
+      "jouable": false,
+      "portrait": {
+        "teinte": "#6b8a2b"
+      }
+    }
+  ]
+}
