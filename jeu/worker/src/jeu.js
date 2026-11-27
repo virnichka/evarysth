@@ -1,2 +1,49 @@
-// Lot B — routes de jeu, relayées au Durable Object de la partie (partie.js) après contrôle de participation.
-export const routes = {};
+// Lot B — routes de jeu : contrôle de participation (D1), puis appel RPC au Durable Object de la partie (partie.js).
+import { ErreurApi } from "./http.js";
+
+async function salle(env, partieId, compte) {
+  if (!env.DB || !env.PARTIE) throw new ErreurApi("erreur_serveur", "Jeu indisponible pour le moment.");
+  const ligne = await env.DB.prepare(
+    "SELECT t.etat AS etat FROM participations p JOIN parties t ON t.id = p.partie_id WHERE p.partie_id = ?1 AND p.compte_id = ?2 AND p.exclu = 0"
+  ).bind(partieId, compte.id).first();
+  if (!ligne) throw new ErreurApi("interdit", "Vous ne participez pas à cette partie.");
+  if (ligne.etat === "attente") throw new ErreurApi("conflit", "La partie n'est pas encore lancée.");
+  if (ligne.etat === "arretee") throw new ErreurApi("conflit", "Cette partie a été arrêtée.");
+  return env.PARTIE.get(env.PARTIE.idFromName(partieId));
+}
+
+/** Réponse du Durable Object : `{ erreur: { code, message } }` devient une erreur de l'API. */
+function rendre(r) {
+  if (r && r.erreur) throw new ErreurApi(r.erreur.code, r.erreur.message);
+  return r;
+}
+
+const demande = (route, extra = {}) => async ({ env, params, compte, corps }) => {
+  const stub = await salle(env, params.id, compte);
+  return rendre(await stub.agir(compte.id, { ...corps, ...extra, route }));
+};
+const champ = (corps, nom) => (corps && typeof corps[nom] === "string" ? corps[nom] : undefined);
+
+export const routes = {
+  "GET /api/parties/:id/etat": async ({ env, params, compte }) => rendre(await (await salle(env, params.id, compte)).vue(compte.id)),
+  "POST /api/parties/:id/actions": async ({ env, params, compte, corps }) => {
+    const stub = await salle(env, params.id, compte);
+    const d = { type: champ(corps, "type"), lieu: champ(corps, "lieu"), element: champ(corps, "element"), personnage: champ(corps, "personnage"), cible: champ(corps, "cible") };
+    return rendre(await stub.agir(compte.id, { ...d, route: "actions" }));
+  },
+  "POST /api/parties/:id/questions": async ({ env, params, compte, corps }) => {
+    const stub = await salle(env, params.id, compte);
+    return rendre(await stub.agir(compte.id, { route: "questions", personnage: champ(corps, "personnage"), texte: champ(corps, "texte"), indice: champ(corps, "indice") }));
+  },
+  "POST /api/parties/:id/indices/:indice/donner": async ({ env, params, compte, corps }) =>
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "donner", indice: params.indice, a: champ(corps, "a") })),
+  "POST /api/parties/:id/indices/:indice/montrer": async ({ env, params, compte, corps }) =>
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "montrer", indice: params.indice, a: champ(corps, "a") })),
+  "GET /api/parties/:id/messages": async ({ env, params, compte, url }) =>
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "lire_messages", avec: url.searchParams.get("avec") || null })),
+  "POST /api/parties/:id/messages": async ({ env, params, compte, corps }) =>
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "messages", a: champ(corps, "a"), texte: champ(corps, "texte") })),
+  "POST /api/parties/:id/vote": async ({ env, params, compte, corps }) =>
+    rendre(await (await salle(env, params.id, compte)).agir(compte.id, { route: "vote", coupable: champ(corps, "coupable"), justification: champ(corps, "justification") })),
+  "GET /api/parties/:id/revelation": demande("revelation"),
+};
