@@ -34,6 +34,8 @@ export class Partie extends DurableObject {
   exporter() { return this.deroulement.exporter(); }
   /** Alarme programmée à chaque échéance (tour, finale, récits en attente) ; la tâche planifiée reste un filet. */
   alarm() { return this.deroulement.alarme(); }
+  /** Tour suivant à la demande de l'hôte ou de l'admin (POST /api/parties/:id/avancer). */
+  forcer(maintenant) { return this.deroulement.forcer(maintenant ?? Date.now()); }
   /** Appelé par la tâche planifiée quand le tour est échu ; renvoie la prochaine échéance (ms) ou null. */
   avancer(maintenant) { return this.deroulement.avancer(maintenant ?? Date.now()); }
 }

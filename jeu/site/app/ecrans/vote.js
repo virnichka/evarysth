@@ -39,7 +39,7 @@ export async function vote(ctx) {
         rendre(memoriserVue(await get(`/api/parties/${id}/etat`)));
       } catch (x) { annonce(texteErreur(x), "erreur"); b.disabled = false; }
     });
-    corps.append(h("p", { class: "doux" }, `${v.votants ?? 0} vote${(v.votants ?? 0) > 1 ? "s" : ""} sur ${v.inscrits ?? "?"}${v.limite ? ` · clôture ${quand(v.limite)}` : ""}. La révélation s'ouvre à l'heure limite ou dès que tout le monde a voté.`),
+    corps.append(h("p", { class: "doux" }, `${v.votants ?? 0} vote${(v.votants ?? 0) > 1 ? "s" : ""} sur ${v.inscrits ?? "?"}${v.limite ? ` · clôture ${quand(v.limite)}` : ""}. ${vue.partie?.rythme === "hote" ? "La révélation s'ouvre dès que tout le monde a voté, ou quand l'hôte clôt le vote." : "La révélation s'ouvre à l'heure limite ou dès que tout le monde a voté."}`),
       v.monVote ? h("p", { class: "carte", role: "status" }, "Votre vote est enregistré ; vous pouvez le modifier jusqu'à la clôture.") : null,
       h("section", { class: "carte" }, form));
   };

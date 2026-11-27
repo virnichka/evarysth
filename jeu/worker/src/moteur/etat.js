@@ -43,8 +43,9 @@ export function creerEtat(scenario, reglages, joueurs, graine, options = {}) {
     version: 1,
     partieId: options.partie?.id ?? null,
     titre: options.partie?.titre ?? scenario.fiche?.titre ?? "",
+    hoteId: options.partie?.hoteId ?? null,
     scenarioId: scenario.id,
-    reglages: { mode: r.mode, duree: r.duree, ton: r.ton, difficulte: r.difficulte, heureRecit: r.heureRecit, fuseau: r.fuseau },
+    reglages: { mode: r.mode, duree: r.duree, rythme: r.rythme || "auto", ton: r.ton, difficulte: r.difficulte, heureRecit: r.heureRecit, fuseau: r.fuseau },
     regles: {
       actions: scenario.regles?.actionsParTour ?? LIMITES.actionsParTour,
       questions: scenario.regles?.questionsParInterrogatoire ?? LIMITES.questionsParInterrogatoire,

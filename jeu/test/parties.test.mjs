@@ -26,6 +26,7 @@ test("parcours complet : création, invitation, rejoindre, lancer", async () => 
   const { banc, hote } = await banc3();
   const brevo = fauxBrevo();
   try {
+    assert.equal((await hote.post("/api/parties", { ...REGLAGES_OK, rythme: "turbo" })).statut, 400);
     const cree = await hote.post("/api/parties", { ...REGLAGES_OK, heureRecit: "21:30", maxJoueurs: 3 });
     assert.equal(cree.statut, 200, JSON.stringify(cree.corps));
     const p = cree.corps.partie;
@@ -35,7 +36,7 @@ test("parcours complet : création, invitation, rejoindre, lancer", async () => 
     assert.equal(p.nbInscrits, 1);
     assert.equal(p.nbTours, 3);
     assert.deepEqual(p.hote, { compteId: hote.compte.id, pseudo: "Hôtesse" });
-    assert.deepEqual(p.reglages, { mode: "suspects", duree: "3j", ton: "humour", difficulte: "normale", heureRecit: "21:30", fuseau: "Europe/Paris", maxJoueurs: 3 });
+    assert.deepEqual(p.reglages, { mode: "suspects", duree: "3j", rythme: "auto", ton: "humour", difficulte: "normale", heureRecit: "21:30", fuseau: "Europe/Paris", maxJoueurs: 3 });
 
     // Invitation publique : sans connexion, sans données personnelles hormis les pseudos.
     const inv = await banc.client().get(`/api/invitations/${p.id.toLowerCase()}`);

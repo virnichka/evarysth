@@ -1,8 +1,8 @@
 // Cadre commun des écrans de partie : chargement de la vue joueur, barre du haut, onglets du bas.
 import { h, vider, quandCourt } from "../dom.js";
-import { get } from "../api.js";
+import { get, post } from "../api.js";
 import { chargerTheme } from "../theme.js";
-import { lien, icone, chargement, blocErreur } from "../ui.js";
+import { lien, icone, chargement, blocErreur, bouton, confirmer, annonce } from "../ui.js";
 
 const vues = new Map();
 export const vueEnCache = (id) => vues.get(id);
@@ -55,6 +55,31 @@ export function distribution(vue) {
   return parId;
 }
 
+/**
+ * Barre de l'hôte : tour suivant (ou clôture du vote) sans attendre l'échéance. En rythme « par l'hôte », sur tous les
+ * écrans de la partie ; en rythme automatique, seulement sur le plan.
+ */
+function barreHote(ctx, vue, onglet) {
+  const p = vue.partie;
+  if (!p.hote || !["jeu", "vote"].includes(p.phase)) return null;
+  const parHote = p.rythme === "hote";
+  if (!parHote && onglet !== "plan") return null;
+  const vote = p.phase === "vote";
+  const libelle = vote ? "Clore le vote" : "Tour suivant";
+  const texte = vote ? (parHote ? "Vous menez le rythme : clôturez quand tous ont voté." : "Hôte : clôturez sans attendre l'heure prévue.")
+    : parHote ? "Vous menez le rythme : lancez la suite quand tous sont prêts." : "Hôte : avancez sans attendre l'heure prévue.";
+  return h("div", { class: "bandeau hote", role: "group", "aria-label": "Rythme de la partie" }, h("span", {}, texte),
+    bouton(libelle, async () => {
+      const ok = await confirmer(vote ? "Clore le vote ?" : `Passer au tour ${p.tour + 1} ?`,
+        vote ? "Les votes non rendus ne comptent pas : la révélation s'écrit tout de suite." : "Les actions non jouées de ce tour sont perdues pour tout le monde.", libelle);
+      if (!ok) return;
+      const r = await post(`/api/parties/${p.id}/avancer`);
+      annonce(["cloture", "revelation"].includes(r.phase) ? "Votes clos : la vérité s'écrit." : r.phase === "vote" ? "Dernier tour : le vote est ouvert." : `Tour ${r.tour} : l'histoire avance.`);
+      vues.delete(p.id);
+      ctx.recharger();
+    }, { class: "btn petit" }));
+}
+
 const ONGLETS = [["plan", "Plan"], ["indices", "Indices"], ["messages", "Messages"], ["role", "Rôle"]];
 
 /** Dessine le cadre et renvoie l'élément où placer le contenu. */
@@ -63,13 +88,14 @@ export function cadre(ctx, vue, { onglet, titre, large = false } = {}) {
   const id = p.id;
   const n = vue.moi?.actionsRestantes ?? 0;
   const sous = p.phase === "vote" ? `Dernier tour · vote${vue.vote?.limite ? `, clôture ${quandCourt(vue.vote.limite)}` : ""}`
-    : p.phase === "cloture" ? "Votes clos · la vérité s'écrit" : p.phase === "revelation" ? "La vérité est connue" : `Tour ${p.tour}/${p.nbTours}${p.prochainTourLe ? ` · suite ${quandCourt(p.prochainTourLe)}` : ""}`;
+    : p.phase === "cloture" ? "Votes clos · la vérité s'écrit" : p.phase === "revelation" ? "La vérité est connue" : `Tour ${p.tour}/${p.nbTours}${p.prochainTourLe ? ` · suite ${quandCourt(p.prochainTourLe)}` : p.rythme === "hote" ? " · suite lancée par l'hôte" : ""}`;
   const badge = (x) => (x ? h("span", { class: "badge", "aria-label": `${x} non lu${x > 1 ? "s" : ""}` }, String(x)) : null);
   const corps = h("main", { class: ["jeu-corps", large && "large"], id: "contenu" });
   const bandeau = p.phase === "vote" && onglet !== "vote"
     ? h("div", { class: "bandeau", role: "status" }, h("span", {}, vue.vote?.monVote ? "Votre vote est enregistré (modifiable)." : "Le vote est ouvert : qui a fait le coup ?"), lien(`/partie/${id}/vote`, {}, vue.vote?.monVote ? "Revoir" : "Voter"))
     : p.phase === "revelation" ? h("div", { class: "bandeau", role: "status" }, h("span", {}, "La révélation est ouverte."), lien(`/partie/${id}/revelation`, {}, "Découvrir"))
       : p.phase === "cloture" ? h("div", { class: "bandeau", role: "status" }, h("span", {}, "Les votes sont clos : le maître du jeu prépare la révélation.")) : null;
+  const hote = barreHote(ctx, vue, onglet);
   vider(ctx.racine).append(h("div", { class: "jeu" },
     h("header", { class: "jeu-haut" }, h("div", { class: "jeu-haut-int" },
       lien("/", { class: "icone-btn", "aria-label": "Mes parties" }, icone("maison")),
@@ -79,7 +105,7 @@ export function cadre(ctx, vue, { onglet, titre, large = false } = {}) {
       lien(`/partie/${id}/journal`, { class: "icone-btn", "aria-label": vue.journal?.nonLu ? "Journal (nouveau récit)" : "Journal", style: { position: "relative" } }, icone("journal"),
         vue.journal?.nonLu ? h("span", { class: "badge", style: { position: "absolute", top: "4px", right: "2px", minWidth: "10px", height: "10px", padding: 0 } }) : null),
       lien("/reglages", { class: "icone-btn", "aria-label": "Réglages" }, icone("reglages")))),
-    h("div", { style: { maxWidth: "46rem", margin: "0 auto", width: "100%", padding: bandeau ? "10px 16px 0" : 0 } }, bandeau),
+    h("div", { style: { maxWidth: "46rem", margin: "0 auto", width: "100%", padding: bandeau || hote ? "10px 16px 0" : 0 } }, bandeau, hote),
     corps,
     h("nav", { class: "onglets", "aria-label": "Sections de la partie" }, h("ul", {}, ONGLETS.map(([k, t]) => h("li", {},
       lien(`/partie/${id}/${k}`, { "aria-current": onglet === k ? "page" : null }, icone(k), t,
