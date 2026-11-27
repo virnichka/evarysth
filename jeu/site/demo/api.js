@@ -162,7 +162,7 @@ function vueJoueur(p) {
   }
   const verrouille = (id) => !!lieu(id).verrou && !j.indices.some((i) => i.id === lieu(id).verrou.indice);
   return {
-    partie: { id: p.id, titre: p.titre, etat: p.etat, phase: j.phase, tour: j.tour, nbTours: j.nbTours, prochainTourLe: j.prochainTourLe, ton: p.reglages.ton, mode: p.reglages.mode, voteLimite: j.voteLimite },
+    partie: { id: p.id, titre: p.titre, etat: p.etat, phase: j.phase, tour: j.tour, nbTours: j.nbTours, prochainTourLe: j.prochainTourLe, ton: p.reglages.ton, mode: p.reglages.mode, voteLimite: j.voteLimite, rythme: p.reglages.rythme || "auto", hote: p.hote === MOI },
     moi: {
       compteId: MOI, pseudo: pseudo(MOI), identite: null, lieu: j.lieu, actionsRestantes: j.actions,
       personnage: {
