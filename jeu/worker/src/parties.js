@@ -1,5 +1,5 @@
 // Lot A — création de partie, invitation, salle d'attente, lancement ; administration des parties et scénarios.
-import { REGLAGES, LIMITES } from "../../site/commun/contrat.js";
+import { REGLAGES, LIMITES, GENRES } from "../../site/commun/contrat.js";
 import { ErreurApi } from "./http.js";
 import { valider } from "./scenario/schema.js";
 import { envoyerEmail, emailLancement, masquer } from "./email.js";
@@ -15,6 +15,34 @@ export const PLAFOND_INVITATIONS = { prefixe: "invitation", max: 30, fenetreMs: 
 async function limiterInvitations(env, request) {
   if (!(await consommer(env, request, PLAFOND_INVITATIONS))) throw new ErreurApi("trop_de_demandes", "Trop de tentatives : réessayez dans quelques minutes.");
 }
+
+/** Identité dans l'histoire, contrôlée et nettoyée : `{ prenom, nom, genre }` ; 400 sinon. */
+export function lireIdentite(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v)) throw new ErreurApi("requete_invalide", "Identité : { prenom, nom, genre } attendu");
+  const net = (t) => (typeof t === "string" ? t.normalize("NFC").replace(/\s+/g, " ").trim() : "");
+  const prenom = net(v.prenom), nom = net(v.nom ?? "");
+  if (!prenom || prenom.length > LIMITES.prenomMax) throw new ErreurApi("requete_invalide", `Prénom : 1 à ${LIMITES.prenomMax} caractères`);
+  if (nom.length > LIMITES.nomFamilleMax) throw new ErreurApi("requete_invalide", `Nom : au plus ${LIMITES.nomFamilleMax} caractères`);
+  if (/[{}<>]/.test(prenom + nom)) throw new ErreurApi("requete_invalide", "Prénom et nom : lettres, espaces, tirets et apostrophes");
+  if (!GENRES.includes(v.genre)) throw new ErreurApi("requete_invalide", "Genre : masculin ou féminin");
+  return { prenom, nom, genre: v.genre };
+}
+
+const memeIdentite = (a, b) => !!a && !!b && `${a.prenom} ${a.nom}`.toLocaleLowerCase("fr") === `${b.prenom} ${b.nom}`.toLocaleLowerCase("fr");
+
+/** 409 si un autre inscrit porte déjà ce prénom et ce nom. */
+async function identiteLibre(env, partieId, compteId, identite) {
+  const { results } = await env.DB.prepare("SELECT identite FROM participations WHERE partie_id = ?1 AND compte_id != ?2 AND exclu = 0 AND identite IS NOT NULL")
+    .bind(partieId, compteId).all();
+  if (results.some((r) => memeIdentite(lireJson(r.identite, null), identite))) {
+    throw new ErreurApi("conflit", "Un autre joueur porte déjà ce prénom et ce nom : ajoutez un nom de famille ou changez-le.");
+  }
+}
+
+/** Dernière identité donnée, retenue sur le compte pour pré-remplir la suivante. */
+const retenirIdentite = (env, compteId, identite) =>
+  env.DB.prepare("UPDATE comptes SET reglages = json_set(CASE WHEN json_valid(reglages) THEN reglages ELSE '{}' END, '$.identite', json(?2)) WHERE id = ?1")
+    .bind(compteId, JSON.stringify(identite)).run();
 
 export function codePartie() {
   return [...crypto.getRandomValues(new Uint8Array(4))].map((o) => ALPHABET_CODE[o & 31]).join("");
@@ -54,7 +82,7 @@ export function reglagesPartie(fiche, corps) {
 
 async function inscrits(env, id) {
   const { results } = await env.DB.prepare(
-    `SELECT pa.compte_id, c.pseudo, c.email, pa.alerte_email, (pa.compte_id = p.hote_id) AS hote FROM participations pa
+    `SELECT pa.compte_id, c.pseudo, c.email, pa.alerte_email, pa.identite, (pa.compte_id = p.hote_id) AS hote FROM participations pa
      JOIN comptes c ON c.id = pa.compte_id JOIN parties p ON p.id = pa.partie_id
      WHERE pa.partie_id = ?1 AND pa.exclu = 0 ORDER BY (pa.compte_id = p.hote_id) DESC, pa.rejoint_le, pa.rowid`
   ).bind(id).all();
@@ -62,7 +90,8 @@ async function inscrits(env, id) {
 }
 
 const SELECT_PARTIE = `SELECT p.*, h.pseudo AS hote_pseudo,
-  (SELECT COUNT(*) FROM participations x WHERE x.partie_id = p.id AND x.exclu = 0) AS nb_inscrits
+  (SELECT COUNT(*) FROM participations x WHERE x.partie_id = p.id AND x.exclu = 0) AS nb_inscrits,
+  (SELECT json_extract(sc.fiche, '$.identites') FROM scenarios sc WHERE sc.id = p.scenario_id) AS identites
   FROM parties p JOIN comptes h ON h.id = p.hote_id`;
 
 export function resumePartie(l) {
@@ -74,6 +103,7 @@ export function resumePartie(l) {
   const duree = REGLAGES.durees.find((x) => x.id === reglages.duree);
   if (duree) r.nbTours = duree.tours;
   if (l.prochain_tour_le) r.prochainTourLe = l.prochain_tour_le;
+  if (l.identites) r.identites = true;
   return r;
 }
 
@@ -112,13 +142,39 @@ async function creerPartie({ env, compte, corps }) {
   throw new ErreurApi("erreur_serveur", "Impossible d'attribuer un code de partie : réessayez.");
 }
 
-async function rejoindre({ request, env, compte, params }) {
+async function ecrireIdentite(env, l, compteId, identite) {
+  if (l.etat !== "attente" || l.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé : l'identité ne change plus");
+  await identiteLibre(env, l.id, compteId, identite);
+  const r = await env.DB.prepare(
+    `UPDATE participations SET identite = ?3 WHERE partie_id = ?1 AND compte_id = ?2 AND exclu = 0
+     AND (SELECT etat = 'attente' AND lance_le IS NULL FROM parties WHERE id = ?1)`
+  ).bind(l.id, compteId, JSON.stringify(identite)).run();
+  if (!r.meta?.changes) {
+    const p = await lirePartie(env, l.id);
+    if (p.etat !== "attente" || p.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé : l'identité ne change plus");
+    throw new ErreurApi("interdit", "Vous ne participez pas à cette partie");
+  }
+  await retenirIdentite(env, compteId, identite);
+}
+
+async function changerIdentite({ env, compte, params, corps }) {
+  const identite = lireIdentite(corps?.identite);
+  await ecrireIdentite(env, await lirePartie(env, params.id), compte.id, identite);
+  return { identite };
+}
+
+async function rejoindre({ request, env, compte, params, corps }) {
   await limiterInvitations(env, request);
   const l = await lirePartie(env, params.id);
   const deja = await env.DB.prepare("SELECT exclu FROM participations WHERE partie_id = ?1 AND compte_id = ?2").bind(l.id, compte.id).first();
   if (deja?.exclu) throw new ErreurApi("interdit", "L'hôte vous a retiré de cette partie");
-  if (deja) return { partie: resumePartie(l) };
+  const identite = corps?.identite != null ? lireIdentite(corps.identite) : null;
+  if (deja) {
+    if (identite) await ecrireIdentite(env, l, compte.id, identite);
+    return { partie: resumePartie(l) };
+  }
   if (l.etat !== "attente" || l.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé");
+  if (identite) await identiteLibre(env, l.id, compte.id, identite);
   const reglages = lireJson(l.reglages);
   if (l.nb_inscrits >= (reglages.maxJoueurs || LIMITES.joueursMax)) throw new ErreurApi("partie_pleine", "La partie est complète");
   if (compte.pseudo) {
@@ -130,15 +186,16 @@ async function rejoindre({ request, env, compte, params }) {
   }
   // Place réservée dans la même requête : deux arrivées simultanées ne dépassent pas le maximum.
   const r = await env.DB.prepare(
-    `INSERT INTO participations (partie_id, compte_id, rejoint_le)
-     SELECT ?1, ?2, ?3 WHERE (SELECT etat = 'attente' AND lance_le IS NULL FROM parties WHERE id = ?1)
+    `INSERT INTO participations (partie_id, compte_id, rejoint_le, identite)
+     SELECT ?1, ?2, ?3, ?5 WHERE (SELECT etat = 'attente' AND lance_le IS NULL FROM parties WHERE id = ?1)
        AND (SELECT COUNT(*) FROM participations WHERE partie_id = ?1 AND exclu = 0) < ?4`
-  ).bind(l.id, compte.id, Date.now(), reglages.maxJoueurs || LIMITES.joueursMax).run();
+  ).bind(l.id, compte.id, Date.now(), reglages.maxJoueurs || LIMITES.joueursMax, identite ? JSON.stringify(identite) : null).run();
   if (!r.meta?.changes) {
     const p = await lirePartie(env, l.id);
     if (p.etat !== "attente" || p.lance_le) throw new ErreurApi("partie_lancee", "La partie a déjà commencé");
     throw new ErreurApi("partie_pleine", "La partie est complète");
   }
+  if (identite) await retenirIdentite(env, compte.id, identite);
   return { partie: resumePartie(await lirePartie(env, l.id)) };
 }
 
@@ -181,6 +238,8 @@ async function lancer({ env, ctx, compte, params, corps }) {
     if (liste.length < min) throw new ErreurApi("requete_invalide", `Il faut au moins ${min} joueurs pour lancer`);
     const sansPseudo = liste.filter((i) => !i.pseudo).length;
     if (sansPseudo) throw new ErreurApi("requete_invalide", `${sansPseudo} inscrit${sansPseudo > 1 ? "s n'ont" : " n'a"} pas encore de pseudo`);
+    const sansIdentite = fiche.identites ? liste.filter((i) => !i.identite).length : 0;
+    if (sansIdentite) throw new ErreurApi("requete_invalide", `${sansIdentite} inscrit${sansIdentite > 1 ? "s n'ont" : " n'a"} pas encore donné son identité dans l'histoire`);
     const jouables = new Set((scenario.personnages || []).filter((p) => p.jouable).map((p) => p.id));
     const ids = new Set(liste.map((i) => i.compte_id)), vus = new Set();
     for (const [cid, pid] of Object.entries(attribution)) {
@@ -192,7 +251,8 @@ async function lancer({ env, ctx, compte, params, corps }) {
     const r = await stub.initialiser({
       partie: { id: l.id, titre: l.titre, scenario: l.scenario_id, hoteId: l.hote_id },
       scenario,
-      joueurs: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo, ...(attribution[i.compte_id] ? { personnage: attribution[i.compte_id] } : {}) })),
+      joueurs: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo, ...(attribution[i.compte_id] ? { personnage: attribution[i.compte_id] } : {}),
+        ...(fiche.identites && i.identite ? { identite: lireJson(i.identite, null) } : {}) })),
       reglages: lireJson(l.reglages),
       maintenant,
     });
@@ -224,7 +284,7 @@ async function detail({ env, compte, params }) {
   if (!liste.some((i) => i.compte_id === compte.id) && l.hote_id !== compte.id && compte.role !== "admin") {
     throw new ErreurApi("interdit", "Vous ne participez pas à cette partie");
   }
-  return { partie: resumePartie(l), inscrits: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo ?? null, hote: !!i.hote })) };
+  return { partie: resumePartie(l), inscrits: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo ?? null, hote: !!i.hote, identite: i.identite ? lireJson(i.identite, null) : null })) };
 }
 
 async function invitation({ request, env, params }) {
@@ -235,7 +295,7 @@ async function invitation({ request, env, params }) {
   ).bind(String(params.code).toUpperCase()).first();
   if (!l) throw new ErreurApi("introuvable", "Aucune partie avec ce code");
   const liste = await inscrits(env, l.id);
-  return { titre: l.titre, accroche: lireJson(l.fiche).accroche ?? "", hote: l.hote ?? null, inscrits: liste.map((i) => i.pseudo).filter(Boolean), etat: l.etat };
+  return { titre: l.titre, accroche: lireJson(l.fiche).accroche ?? "", hote: l.hote ?? null, inscrits: liste.map((i) => i.pseudo).filter(Boolean), etat: l.etat, identites: !!lireJson(l.fiche).identites };
 }
 
 /** Vérificateur sémantique des scénarios (lot E), s'il est livré : `verifierScenario(s)` → { ok, erreurs }. */
@@ -279,6 +339,7 @@ export const routes = {
   "GET /api/invitations/:code": invitation,
   "GET /api/parties/:id": detail,
   "POST /api/parties/:id/rejoindre": rejoindre,
+  "PUT /api/parties/:id/identite": changerIdentite,
   "POST /api/parties/:id/exclure": exclure,
   "POST /api/parties/:id/lancer": lancer,
   "POST /api/admin/parties/:id/arreter": async ({ env, params }) => {
