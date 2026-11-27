@@ -43,7 +43,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `POST /api/auth/deconnexion` | — | 204, cookie effacé |
 | `GET /api/moi` | — | `{ compte }` |
 | `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
-| `DELETE /api/moi` | — | 204 (403 pour le dernier admin) ; compte, sessions, participations et parties non lancées supprimés ; dans une partie lancée, le compte devient « Joueur parti » (e-mail effacé) |
+| `DELETE /api/moi` | — | 204 (403 pour le dernier admin) ; compte, sessions, participations et parties non lancées supprimés ; dans une partie lancée, participation conservée (compte sans e-mail ni session), le DO marque le joueur « Joueur parti » via `quitter(compteId)` |
 
 `compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie
 (409 `conflit` sinon, au changement de pseudo comme en rejoignant). Le compte est créé à la première vérification d'un code.
