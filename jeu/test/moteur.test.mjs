@@ -109,8 +109,9 @@ test("attribution : le coupable va à un joueur, l'attribution de l'hôte est re
   for (let g = 0; g < 20; g++) {
     const e = creerEtat(s, { mode: "suspects", duree: "soiree" }, j, g, { maintenant: T0 });
     const roles = Object.values(e.joueurs).map((x) => x.personnage).sort();
-    assert.deepEqual(roles, ["lea", "tom"]);
-    assert.deepEqual(Object.keys(e.pnj), ["mamie"]);
+    assert.equal(roles[0], "lea");
+    assert.ok(["tom", "zoe"].includes(roles[1]));
+    assert.deepEqual(Object.keys(e.pnj).sort(), ["mamie", ["tom", "zoe"].find((x) => x !== roles[1])].sort());
     assert.equal(e.nbTours, 5);
   }
   const imposee = creerEtat(s, { mode: "suspects", duree: "3j" }, [{ ...j[0], personnage: "tom" }, j[1]], 1, { maintenant: T0 });

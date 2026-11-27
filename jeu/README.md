@@ -25,6 +25,7 @@ avec la boutique.
 - Premier administrateur : `node jeu/outils/designer-admin.mjs <email>` (ensuite, hôtes par `POST /api/admin/hotes`).
 - Scénario complet (hors dépôt, ex. `scenarios/prives/`) : `node jeu/outils/charger-scenario.mjs <fichier.json>
   [--visibilite=prive|hotes|public]`, ou `PUT /api/admin/scenarios/:id`.
+  Avant : `node jeu/outils/verifier-scenario.mjs <fichier.json> [--simuler]` (schéma, vérificateur, parties simulées).
 - Les deux outils écrivent dans D1 par `npx wrangler@4.153.0 d1 execute evarysth-jeu-db --remote` (`--local` : base de
   `wrangler dev` ; `--essai` : rien n'est exécuté).
 - E-mails : `EMAIL_MODE = "test"` (`worker/wrangler.toml`) n'écrit qu'aux administrateurs ; `"ouvert"` pour tous.
