@@ -114,9 +114,18 @@ Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'
 (ou à sa dernière position vue) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
 falsifié a la même forme qu'un vrai.
 
-`revelation` = `{ coupable, votes: [ { compteId, pseudo, coupable, justification, juste, note } ], commentaire,
-chronologie: [ { heure, lieu, personnage, fait } ], recaps: [ { compteId, actions, indices, echanges: [compteId] } ],
-titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail } ] }`.
+`moi.personnage.role` vaut `coupable` pour le joueur qui a reçu `verite.coupable` (sa fiche `sait` reprend alors ses
+propres secrets), `suspect` sinon. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
+`GET …/messages` → `conversations: [ { compteId, pseudo, nonLus, dernier: { texte, le, deMoi } } ]`, `messages: [ { id, de, a,
+texte, le, tour } ]` (fil avec `avec`, marqué lu). Donner ou montrer un indice et écrire sont gratuits ; le vote est ouvert
+pendant le dernier tour (`phase: "vote"`) et la révélation s'ouvre à l'heure limite ou dès que tous les joueurs ont voté.
+
+`revelation` = `{ coupable: { id, nom, compteId, mobile, modeOperatoire }, votes: [ { compteId, pseudo, coupable, justification, juste, note } ],
+commentaire, chronologie: [ { heure, lieu, nomLieu, personnage, fait } ],
+recaps: [ { compteId, pseudo, personnage, actions: [ { tour, type, cible } ], indices: [ { id, nom } ], echanges: [compteId] } ],
+titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail: { bonCoupable, justification, objectif, trompes } } ] }`.
+Titres : `fin-limier`, `meilleur-menteur`, `fausse-piste`. Barème : `POINTS` de `worker/src/moteur/revelation.js` (note de
+justification de 0 à 5 par `ia.juger`).
 
 ### Alertes et journal (lot F)
 
@@ -134,10 +143,21 @@ Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
   `parties.prochain_tour_le` est échu, il applique le tour, fait écrire les récits (module ia) et rend la main au lot F
   pour les alertes ;
-- `exporter()` → état complet (tests, administration).
+- `journal(compteId)` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (marque le journal lu ; lu par
+  la route du lot F) ;
+- `exporter()` → `{ etat, scenarioId }` (tests, administration).
+
+Une erreur métier n'est pas levée à travers le RPC : la méthode renvoie `{ erreur: { code, message } }`, que `jeu.js`
+transforme en réponse d'erreur. `agir` renvoie la réponse de la route (`{ resultat, vue }` pour `actions`, `{ reponse,
+questionsRestantes, vue }` pour `questions`, `{ vue }` pour donner / montrer, `{ message }`, `{ vote }`, `revelation`) ;
+`route` vaut `actions`, `questions`, `donner`, `montrer`, `messages`, `lire_messages`, `vote` ou `revelation`. Si un joueur
+appelle `vue` ou `agir` après l'échéance, la partie avance d'abord. Après chaque tour (et une fois à la révélation), le
+Durable Object appelle `apresTour(env, partie, recits)` d'`alertes.js` (lot F) avec `partie` = `{ id, titre, etat, phase,
+tour, nbTours, prochainTourLe, joueurs: [ { compteId, pseudo, parti } ] }` et `recits` = `[ { compteId, pseudo, tour, texte } ]`.
+Un compte supprimé (plus de participation dans D1) devient « Joueur parti », son personnage reste en place.
 
 La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous Node sans Cloudflare :
-`partie.js` ne fait que charger l'état, appeler le moteur, enregistrer. Le hasard passe par un générateur à graine
+`partie.js` ne fait que fournir le stockage à `moteur/deroulement.js` (appels à l'IA, finale, mise à jour de D1). Le hasard passe par un générateur à graine
 (stockée dans l'état) pour rejouer une partie à l'identique.
 
 ## Module ia (lot C)
@@ -148,6 +168,12 @@ La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous N
   personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ;
 - `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
 - `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
+
+Les contextes sont construits par le moteur (`worker/src/moteur/contextes.js`) : `contextePersonnage` (`personnage`
+avec `sait`, `cache`, `objectifSecret`, `secours` ; `temoin`, `memoire`, `indiceMontre`, `cede` (secrets cédés devant
+l'indice montré), `interlocuteur`, `ton`, `bavard`), `contexteRecit` (`faits`, `croises`, `evenements`, `joueur`, `ton`),
+`contexteRevelation` et `contexteJugement` (`type` : `justification` ou `objectif`, `bareme: 5` ; seuls à contenir la vérité,
+construits après la clôture des votes).
 
 Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.
 Contrôle de sortie (secrets interdits du scénario), plafonds (table D1 `ia_usage`) et réponses de secours du scénario
