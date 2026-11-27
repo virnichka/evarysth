@@ -18,7 +18,8 @@ export async function piece(ctx) {
 
   const rendre = (vue, { trouves = [], texte, choisi } = {}) => {
     const lieu = vue.plan.lieux.find((l) => l.id === vue.moi.lieu);
-    const corps = cadre(ctx, vue, { onglet: "plan", titre: lieu?.nom });
+    const site = (vue.plan.sites?.length || 0) > 1 ? vue.plan.sites.find((x) => x.id === lieu?.site)?.nom : null;
+    const corps = cadre(ctx, vue, { onglet: "plan", titre: site && lieu ? `${lieu.nom} · ${site}` : lieu?.nom });
     const n = vue.moi.actionsRestantes;
     const enJeu = vue.partie.phase === "jeu";
     const panneau = h("div", { "aria-live": "polite" });

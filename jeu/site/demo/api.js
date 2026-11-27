@@ -2,7 +2,7 @@
 // Elle répond selon le contrat (jeu/docs/contrats.md) avec le décor public du manoir et des données inventées :
 // indices, réponses, coupable et chronologie n'ont aucun lien avec le vrai scénario. Module pur (testable sous Node).
 import { DECOR } from "./decor.js";
-import { REGLAGES, LIMITES } from "../commun/contrat.js";
+import { REGLAGES, LIMITES, sitesDe, siteDe } from "../commun/contrat.js";
 
 const MOI = "c_moi";
 const AUTRES = {
@@ -167,7 +167,7 @@ function vueJoueur(p) {
   return {
     partie: { id: p.id, titre: p.titre, etat: p.etat, phase: j.phase, tour: j.tour, nbTours: j.nbTours, prochainTourLe: j.prochainTourLe, ton: p.reglages.ton, mode: p.reglages.mode, voteLimite: j.voteLimite, rythme: p.reglages.rythme || "auto", hote: p.hote === MOI },
     moi: {
-      compteId: MOI, pseudo: pseudo(MOI), identite: null, lieu: j.lieu, actionsRestantes: j.actions,
+      compteId: MOI, pseudo: pseudo(MOI), identite: null, lieu: j.lieu, site: siteDe(DECOR, j.lieu), actionsRestantes: j.actions,
       personnage: {
         id: fiche.id, nom: fiche.nom, presentation: fiche.presentation, role: "suspect", coupableDe: [],
         sait: ["Vous avez entendu une dispute dans le bureau vers 22 h.", "Votre oncle vous avait prêté de l'argent, que vous n'avez jamais rendu."],
@@ -178,9 +178,10 @@ function vueJoueur(p) {
     },
     plan: {
       l: DECOR.habillage.plan.l, h: DECOR.habillage.plan.h, theme: DECOR.habillage.theme,
+      sites: sitesDe(DECOR).map((x) => ({ id: x.id, nom: x.nom, description: x.description, l: x.plan?.l ?? null, h: x.plan?.h ?? null, entree: x.entree })),
       lieux: DECOR.lieux.map((l) => {
         const explore = j.explores.includes(l.id);
-        const v = { id: l.id, nom: l.nom, plan: l.plan, liaisons: l.liaisons, explore, verrouille: verrouille(l.id) };
+        const v = { id: l.id, nom: l.nom, site: siteDe(DECOR, l.id), plan: l.plan, liaisons: l.liaisons, explore, verrouille: verrouille(l.id) };
         v.elements = explore ? l.elements.map((e) => ({ id: e.id, nom: e.nom, type: e.type, zone: e.zone, fouille: j.fouilles.includes(e.id) })) : [];
         return v;
       }),

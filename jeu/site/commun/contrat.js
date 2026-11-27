@@ -137,3 +137,45 @@ export const GENRES = Object.freeze(["m", "f"]);
 
 /** Repère de rôle dans un texte de scénario : `{id}`, `{id.prenom}`, `{id.nom}`, `{id:forme masculine|forme féminine}`. */
 export const REPERE = /\{([a-z0-9-]+)(?:\.(prenom|nom)|:([^{}|]*)\|([^{}|]*))?\}/g;
+
+/** Site implicite d'un scénario sans `sites` : un seul lieu principal, nom `null` (rien à afficher). */
+export const SITE_IMPLICITE = "principal";
+
+const cachesSites = new WeakMap();
+/**
+ * Sites d'un scénario (ou d'un décor public), dans l'ordre du scénario :
+ * `[{ id, nom, description, plan, lieux: [ids de salles], entree }]`. `entree` = la salle `entree: true` du site, à
+ * défaut sa 1re salle (`null` pour un site sans salle). Sans `sites` : un seul site implicite qui contient tout.
+ */
+export function sitesDe(scenario) {
+  let r = cachesSites.get(scenario);
+  if (r) return r;
+  const lieux = scenario.lieux || [];
+  const declares = scenario.sites?.length ? scenario.sites : [{ id: SITE_IMPLICITE, nom: null }];
+  const implicite = !scenario.sites?.length;
+  r = declares.map((s) => {
+    const salles = lieux.filter((l) => (implicite ? true : l.site === s.id));
+    return { id: s.id, nom: s.nom ?? null, description: s.description ?? null, plan: s.plan ?? scenario.habillage?.plan ?? null,
+      lieux: salles.map((l) => l.id), entree: (salles.find((l) => l.entree) || salles[0])?.id ?? null };
+  });
+  cachesSites.set(scenario, r);
+  return r;
+}
+
+/** Site (id) d'une salle, ou `null` si la salle ou son site est inconnu. */
+export function siteDe(scenario, lieuId) {
+  return sitesDe(scenario).find((s) => s.lieux.includes(lieuId))?.id ?? null;
+}
+
+/**
+ * Salles atteignables en un pas depuis `lieuId` : ses liaisons (même site), plus la salle d'entrée de chaque autre
+ * site (changer de site part de n'importe quelle salle et arrive à l'entrée). Un déplacement coûte 1 action, quel que
+ * soit le nombre de pas.
+ */
+export function voisins(scenario, lieuId) {
+  const l = (scenario.lieux || []).find((x) => x.id === lieuId);
+  if (!l) return [];
+  const ici = siteDe(scenario, lieuId);
+  const autres = sitesDe(scenario).filter((s) => s.id !== ici && s.entree).map((s) => s.entree);
+  return [...l.liaisons, ...autres.filter((id) => !l.liaisons.includes(id))];
+}
