@@ -1,5 +1,7 @@
 # Jeu d'enquête (jeu.evarysth.fr) — consignes pour Claude
 
+Projet 2 sur 2 : le jeu. La boutique 3D (racine du dépôt : `assets/`, `tools/`, `worker/`, `docs/`) est un autre projet, sans lien : ne la lis pas et ne la modifie pas. `worker/` hors de `jeu/` = boutique ; le Worker du jeu est `jeu/worker/`. Économie de tokens et règles de mise en ligne : voir `CLAUDE.md` à la racine.
+
 Cahier des charges : https://claude.ai/artifact/MtCVbS8PRotGDvXB9G1mNZ (document claude.ai, à lire avec les outils Docs).
 Jeu séparé de la boutique : rien hors de `jeu/` et `.github/workflows/jeu.yml` sans accord du chef de projet ;
 la boutique (`worker/`, Worker `evarysth-checkout`, `evarysth-admin`, bucket `evarysth-stl`) n'est jamais touchée.
