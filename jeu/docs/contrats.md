@@ -99,7 +99,7 @@ vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à l
 | `POST /api/parties/:id/indices/:indice/montrer` | `{ a: compteId }` | `{ vue }` (on le garde) |
 | `GET /api/parties/:id/messages` | `?avec=compteId` | `{ conversations, messages }` |
 | `POST /api/parties/:id/messages` | `{ a: compteId, texte }` | `{ message }` |
-| `POST /api/parties/:id/vote` | `{ coupable: personnageId, justification }` | `{ vote }` (modifiable jusqu'à l'heure limite) |
+| `POST /api/parties/:id/vote` | `{ crimes: { crimeId: { coupable: personnageId, justification } } }` (une réponse par crime de `vote.crimes`) ; à un seul crime, `{ coupable, justification }` reste accepté | `{ vote }` (modifiable jusqu'à l'heure limite) |
 | `GET /api/parties/:id/revelation` | — | `revelation` (403 tant qu'elle n'est pas ouverte) |
 | `POST /api/parties/:id/avancer` | — | `{ tour, phase, etat, prochainTourLe }` ; hôte de la partie ou admin (403 sinon), quel que soit le rythme : passe tout de suite au tour suivant, ou au dernier tour clôt le vote (révélation) ; 409 `action_impossible` si la partie est finie ou si le vote est déjà clos |
 
@@ -115,7 +115,7 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
               "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null,
               "rythme": "auto", "hote": false },
   "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "actionsRestantes": 2,
-           "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
+           "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect", "coupableDe": [],
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
            "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
   "plan": { "l": 12, "h": 11, "theme": "illustre",
@@ -129,7 +129,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
   "indices": [ { "id": "lettre-brulee", "nom": "Lettre à moitié brûlée", "texte": "…", "origine": "fouille", "tour": 1, "de": null } ],
   "messagesNonLus": 1,
   "journal": { "dernierTour": 1, "nonLu": true },
-  "vote": { "ouvert": false, "limite": null, "monVote": null, "votants": 0, "inscrits": 2 }
+  "vote": { "ouvert": false, "limite": null, "monVote": null, "votants": 0, "inscrits": 2,
+            "crimes": [ { "id": "principal", "nom": "Le meurtre de Victor", "question": "Qui a tué Victor ?" } ] }
 }
 ```
 
@@ -144,18 +145,26 @@ falsifié a la même forme qu'un vrai.
 `partie.rythme` reprend le réglage de la partie ; `partie.hote` vaut `true` pour l'hôte de la partie (bouton « tour
 suivant »). En rythme `hote`, `prochainTourLe` et `voteLimite` valent `null`.
 
-`moi.personnage.role` vaut `coupable` pour le joueur qui a reçu `verite.coupable` (sa fiche `sait` reprend alors ses
-propres secrets), `suspect` sinon. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
+`moi.personnage.role` vaut `coupable` pour le joueur qui a reçu le coupable d'au moins un crime tiré (sa fiche `sait`
+reprend alors ses propres secrets), `suspect` sinon ; `moi.personnage.coupableDe` = `[ { id, nom } ]`, les crimes qu'il a
+commis (vide pour un suspect). `vote.crimes` liste les questions du vote (crime unique d'un scénario à un crime : id
+`principal`, nom `fiche.victime` ou titre, question « Qui est le coupable ? ») ; `vote.monVote` = `{ crimes: { crimeId:
+{ coupable, justification } }, coupable, justification }` (les deux derniers : ceux du premier crime) ; `votants` compte
+les joueurs ayant répondu à tous les crimes. Le tirage des variantes n'apparaît dans aucune réponse avant la révélation. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
 `GET …/messages` → `conversations: [ { compteId, pseudo, nonLus, dernier: { texte, le, deMoi } } ]`, `messages: [ { id, de, a,
 texte, le, tour } ]` (fil avec `avec`, marqué lu). Donner ou montrer un indice et écrire sont gratuits ; le vote est ouvert
 pendant le dernier tour (`phase: "vote"`). À l'heure limite ou dès que tous les joueurs restants ont voté, la phase passe
 à `cloture` (votes clos, toute action refusée en 409 `action_impossible`) le temps que l'IA écrive la révélation, puis à
 `revelation`.
 
-`revelation` = `{ coupable: { id, nom, compteId, mobile, modeOperatoire }, votes: [ { compteId, pseudo, coupable, justification, juste, note } ],
-commentaire, chronologie: [ { heure, lieu, nomLieu, personnage, fait } ],
+`revelation` = `{ crimes: [ { id, nom, question, coupable: { id, nom, compteId, mobile, modeOperatoire }, chronologie,
+votes: [ { compteId, pseudo, coupable, justification, juste, note } ] } ],
+coupable, votes, commentaire, chronologie: [ { heure, lieu, nomLieu, personnage, fait } ],
 recaps: [ { compteId, pseudo, personnage, actions: [ { tour, type, cible } ], indices: [ { id, nom } ], echanges: [compteId] } ],
-titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail: { bonCoupable, justification, objectif, trompes } } ] }`.
+titres: [ { id, nom, compteId } ], scores: [ { compteId, total, detail: { bonCoupable, justification, objectif, trompes },
+parCrime: { crimeId: { bonCoupable, justification, trompes } } } ] }`. Les points se comptent par crime (`detail` = somme ;
+`objectif` d'un coupable : avoir trompé au moins la moitié des autres votants sur l'ensemble de ses crimes).
+`coupable`, `votes` et `chronologie` à la racine reprennent ceux du premier crime.
 Titres : `fin-limier`, `meilleur-menteur`, `fausse-piste`. Barème : `POINTS` de `worker/src/moteur/revelation.js` (note de
 justification de 0 à 5 par `ia.juger`).
 
@@ -175,7 +184,9 @@ Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par
 
 - `initialiser({ partie: { id, titre, scenario, hoteId }, scenario, joueurs: [ { compteId, pseudo, personnage?, identite? } ], reglages, maintenant })`
   → `{ prochainTourLe }` (`scenario` : contenu complet ; `reglages` : ceux de `resumePartie` ; idempotent : une partie
-  déjà initialisée renvoie son échéance) ;
+  déjà initialisée renvoie son échéance). Au lancement, une variante par crime est tirée (graine de la partie, `etat.tirage`
+  = `{ crimeId: varianteId }`) et la partie garde le scénario projeté sur ce tirage (une variante par crime, indices et
+  événements des variantes non tirées retirés, identités appliquées) ;
 - `vue(compteId)` → `vueJoueur` ;
 - `agir(compteId, demande)` → `{ resultat, vue }`, où `demande` reprend le corps des routes de jeu avec `{ route, … }` ;
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
@@ -211,17 +222,18 @@ La logique est dans des fonctions pures (`worker/src/moteur/`), testables sous N
 
 - `repondre(personnage, contexte, question)` → `{ texte, cede?, avis?, source }` ; `contexte` ne contient que ce que le
   personnage sait (fiche, faits dont il est témoin, mémoire des échanges avec ce joueur, indice montré) ; `personnage`
-  (`{ id, nom, caractere, secours, garde }`) porte en plus `garde` = `{ interdits, coupable, noms }` (motifs interdits du
-  scénario, nom du coupable ou `null` si c'est ce personnage, noms des personnages), réservé au contrôle de sortie et
-  jamais envoyé au modèle ;
+  (`{ id, nom, caractere, secours, garde }`) porte en plus `garde` = `{ interdits, coupables, noms }` (motifs interdits du
+  scénario, `coupables` : noms des coupables de toutes les variantes de tous les crimes hors ce personnage, noms des
+  personnages), réservé au contrôle de sortie et jamais envoyé au modèle ;
 - `raconter(type, contexte)` → `{ texte, source }` ; `type` : `recit` (récit du tour d'un joueur), `revelation` ;
-- `juger(contexte)` → `{ note, commentaire, source }` (justification de vote, indices cités).
+- `juger(contexte)` → `{ note, commentaire, source }` (justification de vote d'un crime, indices cités).
 
 Les contextes sont construits par le moteur (`worker/src/moteur/contextes.js`) : `contextePersonnage` (`personnage`
 avec `sait`, `cache`, `objectifSecret`, `secours` ; `temoin`, `memoire`, `indiceMontre`, `cede` (secrets cédés devant
 l'indice montré), `interlocuteur`, `ton`, `bavard`), `contexteRecit` (`faits`, `croises`, `evenements`, `joueur`, `ton`),
-`contexteRevelation` et `contexteJugement` (`type` : `justification` ou `objectif`, `bareme: 5` ; seuls à contenir la vérité,
-construits après la clôture des votes). Chaque contexte porte `appel: { partie, compte }` (décompte des plafonds, jamais
+`contexteRevelation` (`crimes` tirés : nom, question, coupable, mobile, mode opératoire ; votes par crime) et
+`contexteJugement` (`type` : `justification` d'un `crime` ou `objectif`, `bareme: 5`) : seuls à contenir la vérité, celle
+du tirage de la partie, construits après la clôture des votes. Chaque contexte porte `appel: { partie, compte }` (décompte des plafonds, jamais
 envoyé au modèle).
 
 Fournisseur par `env.IA_FOURNISSEUR` (`workers-ai`, `gemini`, `claude`, `simulee`), modèle par `env.IA_MODELE`.

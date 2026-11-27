@@ -39,6 +39,9 @@ const REPLIQUES = {
 const ACCUEIL_JOUEUR = "Ce personnage est joué par un autre joueur : écrivez-lui plutôt un message.";
 
 const COUPABLE_DEMO = "clemence";
+const CRIME_DEMO = { id: "principal", nom: "Le meurtre de Victor", question: "Qui a tué Victor Grévin ?" };
+/** Vote au format du contrat : réponses par crime, et celles du premier crime à la racine. */
+const formeVote = (v) => (v ? { crimes: { [CRIME_DEMO.id]: { coupable: v.coupable, justification: v.justification } }, coupable: v.coupable, justification: v.justification } : null);
 const CHRONO_DEMO = [
   { heure: "22 h 40", lieu: "salon", personnage: "clemence", fait: "Clémence quitte le salon en prétextant une migraine." },
   { heure: "23 h 05", lieu: "cuisine", personnage: "clemence", fait: "Elle prend la seconde clé du bureau, cachée derrière les confitures." },
@@ -166,7 +169,7 @@ function vueJoueur(p) {
     moi: {
       compteId: MOI, pseudo: pseudo(MOI), identite: null, lieu: j.lieu, actionsRestantes: j.actions,
       personnage: {
-        id: fiche.id, nom: fiche.nom, presentation: fiche.presentation, role: "suspect",
+        id: fiche.id, nom: fiche.nom, presentation: fiche.presentation, role: "suspect", coupableDe: [],
         sait: ["Vous avez entendu une dispute dans le bureau vers 22 h.", "Votre oncle vous avait prêté de l'argent, que vous n'avez jamais rendu."],
         objectifSecret: "Que personne n'apprenne votre dette avant le vote.",
         actionSpeciale: { id: "ecouter", nom: "Écouter aux portes", description: "Choisissez une pièce voisine : vous apprenez qui s'y trouve (1 action, une fois par tour).", usagesRestants: j.special },
@@ -187,7 +190,7 @@ function vueJoueur(p) {
     indices: copie(j.indices),
     messagesNonLus: j.messages.filter((m) => m.a === MOI && !m.lu && m.le <= Date.now()).length,
     journal: { dernierTour: j.journal.length, nonLu: !j.journalLu || j.journalLu < j.journal.length },
-    vote: { ouvert: j.phase === "vote", limite: j.voteLimite, monVote: j.votes[MOI] || null, votants: Object.keys(j.votes).length, inscrits: j.joueurs.length },
+    vote: { ouvert: j.phase === "vote", limite: j.voteLimite, monVote: formeVote(j.votes[MOI]), votants: Object.keys(j.votes).length, inscrits: j.joueurs.length, crimes: [CRIME_DEMO] },
   };
 }
 
@@ -285,7 +288,7 @@ function conversations(j) {
 function revelation(p) {
   const j = p.jeu;
   const nomDe = (id) => perso(id)?.nom || id;
-  return {
+  const r = {
     coupable: { id: COUPABLE_DEMO, nom: nomDe(COUPABLE_DEMO), compteId: j.joueurs.find((x) => x.personnage === COUPABLE_DEMO)?.compteId || null, mobile: "Garder la fortune du manoir avant que le testament ne change (inventé pour la démonstration).", modeOperatoire: "Une seconde clé, un testament échangé, une sortie par la serre (inventé)." },
     votes: j.joueurs.map((x) => {
       const v = j.votes[x.compteId];
@@ -295,8 +298,13 @@ function revelation(p) {
     chronologie: CHRONO_DEMO.map((c) => ({ ...c, nomLieu: lieu(c.lieu)?.nom })),
     recaps: j.joueurs.map((x, i) => ({ compteId: x.compteId, pseudo: pseudo(x.compteId), personnage: x.personnage, actions: Array.from({ length: 6 + i }, (_, k) => ({ tour: 1 + (k % j.nbTours), type: ["deplacer", "fouiller", "interroger"][k % 3], cible: null })), indices: [{ id: "invitation", nom: DEPART.nom }], echanges: j.joueurs.filter((y) => y.compteId !== x.compteId).slice(0, 1).map((y) => y.compteId) })),
     titres: [{ id: "fin-limier", nom: "Fin limier", compteId: MOI }, { id: "meilleur-menteur", nom: "Meilleur menteur", compteId: j.joueurs[2]?.compteId || j.joueurs[0].compteId }, { id: "fausse-piste", nom: "Plus belle fausse piste", compteId: j.joueurs[0].compteId }],
-    scores: j.joueurs.map((x) => { const bon = j.votes[x.compteId]?.coupable === COUPABLE_DEMO; return { compteId: x.compteId, total: bon ? 12 : 4, detail: { bonCoupable: bon ? 6 : 0, justification: 3, objectif: 1, trompes: 0 } }; }),
+    scores: j.joueurs.map((x) => {
+      const bon = j.votes[x.compteId]?.coupable === COUPABLE_DEMO;
+      const detail = { bonCoupable: bon ? 6 : 0, justification: 3, objectif: 1, trompes: 0 };
+      return { compteId: x.compteId, total: bon ? 12 : 4, detail, parCrime: { [CRIME_DEMO.id]: { bonCoupable: detail.bonCoupable, justification: 3, trompes: 0 } } };
+    }),
   };
+  return { crimes: [{ ...CRIME_DEMO, coupable: r.coupable, chronologie: r.chronologie, votes: r.votes }], ...r };
 }
 
 const resume = (p) => ({
@@ -399,12 +407,13 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
     ["POST", "/api/parties/:id/vote", (c, { p }) => {
       const j = p.jeu;
       if (j.phase !== "vote") refus("action_impossible", "Le vote n'est pas ouvert.");
-      if (!perso(c.coupable || "")) refus("requete_invalide", "Choisissez un personnage.");
-      const justification = String(c.justification || "").trim();
+      const rep = c.crimes ? c.crimes[CRIME_DEMO.id] || {} : c;
+      if (!perso(rep.coupable || "")) refus("requete_invalide", "Choisissez un personnage.");
+      const justification = String(rep.justification || "").trim();
       if (justification.length > LIMITES.justificationMax) refus("requete_invalide", `Justification trop longue (${LIMITES.justificationMax} caractères au plus).`);
-      j.votes[MOI] = { coupable: c.coupable, justification };
+      j.votes[MOI] = { coupable: rep.coupable, justification };
       for (const x of j.joueurs) if (x.compteId !== MOI && !j.votes[x.compteId]) j.votes[x.compteId] = { coupable: x.compteId === "c_marc" ? "victor" : COUPABLE_DEMO, justification: "Une intuition." };
-      return { vote: j.votes[MOI] };
+      return { vote: formeVote(j.votes[MOI]) };
     }, "jeu"],
     ["GET", "/api/parties/:id/revelation", (c, { p }) => {
       if (p.jeu.phase !== "revelation") refus("interdit", "La révélation n'est pas encore ouverte.");
