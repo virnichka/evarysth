@@ -1,6 +1,7 @@
 // Envoi d'e-mails par l'API Brevo (lots A et F). Expéditeur : env.EMAIL_FROM / env.EMAIL_NOM ; clé : secret BREVO_API_KEY.
 // env.EMAIL_MODE : "ouvert" = envoi normal ; "test" (ou absent, ou inconnu) = envoi aux seuls comptes admin de D1, les autres
-// sont journalisés et ignorés sans erreur ; "console" (développement local uniquement) = contenu journalisé, rien n'est envoyé.
+// sont journalisés et ignorés sans erreur ; "console" (développement local uniquement) = contenu journalisé, rien n'est envoyé :
+// refusé (traité comme "test") dès que la clé Brevo existe, donc jamais en production.
 import { ErreurApi } from "./http.js";
 
 const BREVO = "https://api.brevo.com/v3/smtp/email";
@@ -13,8 +14,10 @@ export function masquer(email) {
 
 export const echapper = (t) => String(t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+const modeEmail = (env) => (env.EMAIL_MODE === "console" && env.BREVO_API_KEY ? "test" : env.EMAIL_MODE || "test");
+
 async function destinataireAutorise(env, a) {
-  const mode = env.EMAIL_MODE || "test";
+  const mode = modeEmail(env);
   if (mode === "ouvert" || mode === "console") return true;
   if (!env.DB) return false;
   return !!(await env.DB.prepare("SELECT 1 AS ok FROM comptes WHERE email = ?1 AND role = 'admin'").bind(a).first());
@@ -26,10 +29,10 @@ async function destinataireAutorise(env, a) {
  */
 export async function envoyerEmail(env, { a, sujet, texte, html }) {
   if (!(await destinataireAutorise(env, a))) {
-    console.log(`e-mail ignoré (EMAIL_MODE=${env.EMAIL_MODE || "test"}) : « ${sujet} » pour ${masquer(a)}`);
+    console.log(`e-mail ignoré (EMAIL_MODE=${modeEmail(env)}) : « ${sujet} » pour ${masquer(a)}`);
     return { envoye: false, motif: "mode_test" };
   }
-  if (env.EMAIL_MODE === "console") {
+  if (modeEmail(env) === "console") {
     console.log(`e-mail (console) pour ${masquer(a)} : « ${sujet} »\n${texte}`);
     return { envoye: false, motif: "console" };
   }
