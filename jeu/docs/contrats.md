@@ -43,7 +43,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `POST /api/auth/deconnexion` | — | 204, cookie effacé |
 | `GET /api/moi` | — | `{ compte }` |
 | `PATCH /api/moi` | `{ pseudo?, reglages? }` | `{ compte }` |
-| `DELETE /api/moi` | — | 204 ; compte, sessions, participations et parties non lancées supprimés ; dans une partie lancée, le compte devient « Joueur parti » (e-mail effacé) |
+| `DELETE /api/moi` | — | 204 (403 pour le dernier admin) ; compte, sessions, participations et parties non lancées supprimés ; dans une partie lancée, le compte devient « Joueur parti » (e-mail effacé) |
 
 `compte` = `{ id, email, pseudo, role, reglages }`. Pseudo : 1 à `LIMITES.pseudoMax` caractères, unique dans une partie
 (409 `conflit` sinon, au changement de pseudo comme en rejoignant). Le compte est créé à la première vérification d'un code.
@@ -55,20 +55,23 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 | `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement ; scénarios publics, partagés entre hôtes ou à soi) |
 | `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
 | `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
-| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) |
+| `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat }` (page d'invitation, sans connexion) ; 429 au-delà de 30 / 10 min par IP (avec `rejoindre`) |
 | `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote } ] }` |
-| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` |
+| `POST /api/parties/:id/rejoindre` | — | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` ; 429 (plafond par IP partagé avec les invitations) |
 | `POST /api/parties/:id/exclure` | `{ compteId }` | 204 (avant lancement) |
 | `POST /api/parties/:id/lancer` | `{ attribution?: { compteId: personnageId } }` | `{ partie }` ; appelle `Partie.initialiser` ; 400 si moins de `fiche.joueurs.min` inscrits ou un inscrit sans pseudo |
 
 `resumePartie` = `{ id, titre, scenario, etat, reglages, hote: { compteId, pseudo }, nbInscrits, tour?, nbTours?, phase?, prochainTourLe? }`.
 `id` = code d'invitation de 4 caractères (sans 0/O/1/I), adresse `jeu.evarysth.fr/p/<id>` (casse indifférente).
+Pendant un lancement (verrou `lance_le` posé, état encore `attente`), rejoindre, exclure et changer de pseudo répondent
+409 `partie_lancee` ; un arrêt par l'admin pendant le lancement fait répondre 409 `conflit` à `lancer`.
 L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
 
 ### Administration (lots A et C)
 
 `GET /api/admin/hotes` → `{ hotes: [ { id, email, pseudo, role } ] }` ; `POST /api/admin/hotes` `{ email }` → `{ hote }`
-(compte créé au besoin) ; `DELETE /api/admin/hotes/:compte` → 204 (rôle joueur ; 403 pour un admin) ;
+(compte créé au besoin) ; `DELETE /api/admin/hotes/:compte` → 204 (rôle joueur ; 403 pour un admin ; ses parties en attente restent gérables par
+l'admin) ;
 `POST /api/admin/parties/:id/arreter` → `{ partie }` (état `arretee`) ;
 `PUT /api/admin/scenarios/:scenario[?visibilite=prive|hotes|public]` (scénario complet, validé par le schéma puis le
 vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à la création) → `{ scenario: { id, fiche, visibilite } }`
