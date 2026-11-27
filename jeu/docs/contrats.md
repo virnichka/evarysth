@@ -54,7 +54,7 @@ Sans `404.html`, Pages sert `index.html` pour toute adresse inconnue : `/p/K7RX`
 |---|---|---|
 | `GET /api/scenarios` | — | `{ scenarios: [ { id, fiche } ] }` (fiche publique uniquement ; scénarios publics, partagés entre hôtes ou à soi) |
 | `GET /api/parties` | — | `{ parties: [ resumePartie ] }` (les miennes, hôte ou joueur) |
-| `POST /api/parties` | `{ scenario, mode, duree, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
+| `POST /api/parties` | `{ scenario, mode, duree, rythme?, ton, difficulte, maxJoueurs?, heureRecit? }` (absent = `REGLAGES.defaut`) | `{ partie: resumePartie }` ; 400 si la fiche du scénario ou `v1` ne le permet pas |
 | `GET /api/invitations/:code` | — | `{ titre, accroche, hote, inscrits, etat, identites }` (page d'invitation, sans connexion) ; 429 au-delà de 30 / 10 min par IP (avec `rejoindre`) |
 | `GET /api/parties/:id` | — | `{ partie: resumePartie, inscrits: [ { compteId, pseudo, hote, identite } ] }` |
 | `POST /api/parties/:id/rejoindre` | `{ identite? }` | `{ partie }` ; 409 `partie_lancee` / `partie_pleine` ; 429 (plafond par IP partagé avec les invitations) |
@@ -69,7 +69,10 @@ Pendant un lancement (verrou `lance_le` posé, état encore `attente`), rejoindr
 `identite` = `{ prenom, nom, genre }` (`prenom` : 1 à `LIMITES.prenomMax` caractères ; `nom` : 0 à `LIMITES.nomFamilleMax`,
 `""` si absent ; `genre` dans `GENRES`) ou `null` tant qu'elle n'est pas donnée ; deux inscrits ne peuvent avoir le même
 prénom et nom (409 `conflit`). La dernière identité donnée est retenue dans `compte.reglages.identite` (pré-remplissage).
-L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
+L'hôte est inscrit à sa partie dès la création ; `reglages` = `{ mode, duree, rythme, ton, difficulte, heureRecit, fuseau, maxJoueurs }`.
+`rythme` (dans `REGLAGES.rythmes`, proposé pour tout scénario) : `auto`, les tours avancent à l'échéance de la durée ;
+`hote`, la partie n'a pas d'échéance (`prochainTourLe` absent, `null` dans le Durable Object) et ne passe au tour
+suivant, ou ne clôt le vote, que par `POST /api/parties/:id/avancer`. La durée fixe alors seulement le nombre de tours.
 
 ### Administration (lots A et C)
 
@@ -98,6 +101,7 @@ vérificateur, stocké dans D1 ; visibilité conservée si absente, `prive` à l
 | `POST /api/parties/:id/messages` | `{ a: compteId, texte }` | `{ message }` |
 | `POST /api/parties/:id/vote` | `{ coupable: personnageId, justification }` | `{ vote }` (modifiable jusqu'à l'heure limite) |
 | `GET /api/parties/:id/revelation` | — | `revelation` (403 tant qu'elle n'est pas ouverte) |
+| `POST /api/parties/:id/avancer` | — | `{ tour, phase, etat, prochainTourLe }` ; hôte de la partie ou admin (403 sinon), quel que soit le rythme : passe tout de suite au tour suivant, ou au dernier tour clôt le vote (révélation) ; 409 `action_impossible` si la partie est finie ou si le vote est déjà clos |
 
 Interroger coûte 1 action et ouvre un interrogatoire de `questionsParInterrogatoire` questions avec ce personnage,
 valable jusqu'à la fin du tour ou jusqu'à un déplacement. Un déplacement mène en 1 action à n'importe quelle pièce
@@ -108,7 +112,8 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
 ```json
 {
   "partie": { "id": "K7RX", "titre": "Le Manoir Grévin", "etat": "en_cours", "phase": "jeu", "tour": 2, "nbTours": 3,
-              "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null },
+              "prochainTourLe": 1795800000000, "ton": "humour", "mode": "suspects", "voteLimite": null,
+              "rythme": "auto", "hote": false },
   "moi": { "compteId": "c_…", "pseudo": "Julie", "identite": { "prenom": "Julie", "nom": "Morel", "genre": "f" }, "lieu": "hall", "actionsRestantes": 2,
            "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect",
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
@@ -135,6 +140,9 @@ Règles de visibilité : les joueurs sont visibles partout ; un personnage de l'
 (ou à sa dernière position vue) ; `personnages` est la distribution publique du décor (tous les personnages, sans
 position : portraits, liste du vote) ; les éléments d'une pièce ne sont listés qu'une fois la pièce explorée ; un indice
 falsifié a la même forme qu'un vrai.
+
+`partie.rythme` reprend le réglage de la partie ; `partie.hote` vaut `true` pour l'hôte de la partie (bouton « tour
+suivant »). En rythme `hote`, `prochainTourLe` et `voteLimite` valent `null`.
 
 `moi.personnage.role` vaut `coupable` pour le joueur qui a reçu `verite.coupable` (sa fiche `sait` reprend alors ses
 propres secrets), `suspect` sinon. `actionSpeciale` = `{ id, nom, description, usagesRestants }` ou `null`.
@@ -173,6 +181,9 @@ Une instance par partie (`env.PARTIE.idFromName(partieId)`), appelée en RPC par
 - `avancer(maintenant)` → prochaine échéance (ms) ou `null` (partie finie) ; appelé par la tâche planifiée quand
   `parties.prochain_tour_le` est échu, il applique le tour, fait écrire les récits (module ia) et rend la main au lot F
   pour les alertes ;
+- `forcer(maintenant)` → `{ tour, phase, etat, prochainTourLe }` : l'échéance du tour courant devient `maintenant`,
+  puis même effet qu'`avancer` (tour suivant, ou clôture du vote au dernier tour) ; récits et révélation partent dans
+  l'alarme ; appelé par `POST /api/parties/:id/avancer` ;
 - `journal(compteId)` → `{ tours: [ { tour, recit, evenements, messagesDePersonnages } ] }` (marque le journal lu ; lu par
   la route du lot F) ;
 - `quitter(compteId)` → `{ parti: true }` (idempotent) : appelé par le lot A pour chaque partie en cours, avant

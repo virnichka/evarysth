@@ -37,6 +37,11 @@ export const REGLAGES = Object.freeze({
     { id: "3j", nom: "3 jours", aide: "Un tour par jour", tours: 3, v1: true },
     { id: "5j", nom: "5 jours", aide: "Un tour par jour", tours: 5, v1: false },
   ],
+  /** Rythme des tours : à l'heure prévue par la durée, ou seulement quand l'hôte lance la suite (sans échéance). */
+  rythmes: [
+    { id: "auto", nom: "Automatique", aide: "L'histoire avance à l'heure prévue" },
+    { id: "hote", nom: "Par l'hôte", aide: "L'hôte lance chaque tour quand tout le monde est prêt (idéal pour tester)" },
+  ],
   tons: [
     { id: "serieux", nom: "Sérieux" },
     { id: "humour", nom: "Mystère avec humour" },
@@ -47,7 +52,7 @@ export const REGLAGES = Object.freeze({
     { id: "normale", nom: "Normale" },
     { id: "difficile", nom: "Difficile" },
   ],
-  defaut: { scenario: "manoir-grevin", mode: "suspects", duree: "3j", ton: "humour", difficulte: "normale", heureRecit: "20:00", fuseau: "Europe/Paris" },
+  defaut: { scenario: "manoir-grevin", mode: "suspects", duree: "3j", rythme: "auto", ton: "humour", difficulte: "normale", heureRecit: "20:00", fuseau: "Europe/Paris" },
 });
 
 /** États d'une partie (D1 `parties.etat`) et phases de jeu (vue joueur `partie.phase`). */
@@ -116,6 +121,7 @@ export const ROUTES = Object.freeze([
   { m: "POST", p: "/api/parties/:id/messages", acces: "compte", lot: "B" },
   { m: "POST", p: "/api/parties/:id/vote", acces: "compte", lot: "B" },
   { m: "GET", p: "/api/parties/:id/revelation", acces: "compte", lot: "B" },
+  { m: "POST", p: "/api/parties/:id/avancer", acces: "compte", lot: "B" },
   // C — IA
   { m: "GET", p: "/api/admin/ia", acces: "admin", lot: "C" },
   // F — alertes et journal
