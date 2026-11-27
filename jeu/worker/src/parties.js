@@ -56,7 +56,7 @@ async function inscrits(env, id) {
   const { results } = await env.DB.prepare(
     `SELECT pa.compte_id, c.pseudo, c.email, pa.alerte_email, (pa.compte_id = p.hote_id) AS hote FROM participations pa
      JOIN comptes c ON c.id = pa.compte_id JOIN parties p ON p.id = pa.partie_id
-     WHERE pa.partie_id = ?1 AND pa.exclu = 0 ORDER BY pa.rejoint_le`
+     WHERE pa.partie_id = ?1 AND pa.exclu = 0 ORDER BY (pa.compte_id = p.hote_id) DESC, pa.rejoint_le, pa.rowid`
   ).bind(id).all();
   return results;
 }
@@ -271,7 +271,7 @@ export const routes = {
   "GET /api/parties": async ({ env, compte }) => {
     const { results } = await env.DB.prepare(
       `${SELECT_PARTIE} WHERE p.hote_id = ?1 OR EXISTS (SELECT 1 FROM participations x WHERE x.partie_id = p.id AND x.compte_id = ?1 AND x.exclu = 0)
-       ORDER BY p.cree_le DESC LIMIT 100`
+       ORDER BY p.cree_le DESC, p.rowid DESC LIMIT 100`
     ).bind(compte.id).all();
     return { parties: results.map(resumePartie) };
   },

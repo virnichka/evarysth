@@ -350,8 +350,21 @@ test("avec le vrai moteur du lot B : lancer → initialiser → GET /etat, puis 
   // Un joueur supprime son compte : quitter() du vrai moteur, participation conservée, « Joueur parti » partout.
   assert.equal((await ami.del("/api/moi")).statut, 204);
   assert.ok(banc.env.PARTIE.appels.some((a) => a.methode === "quitter"));
-  assert.deepEqual((await hote.get(`/api/parties/${p.id}`)).corps.inscrits.map((i) => i.pseudo), ["Hôtesse", "Joueur parti"]);
+  const apres = (await hote.get(`/api/parties/${p.id}`)).corps.inscrits;
+  assert.equal(apres.find((i) => i.compteId === ami.compte.id)?.pseudo, "Joueur parti");
+  assert.equal(apres.find((i) => i.compteId === hote.compte.id)?.pseudo, "Hôtesse");
   const vue = await hote.get(`/api/parties/${p.id}/etat`);
   assert.equal(vue.statut, 200);
   assert.ok(!JSON.stringify(vue.corps).includes("Albert"), "l'ancien pseudo reste visible");
+});
+
+test("inscrits : hôte d'abord, puis ordre d'arrivée, même à la milliseconde près", async () => {
+  const { banc, hote } = await banc3();
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  const a = await banc.connecter("a@exemple.test", { pseudo: "Zed", ip: "203.0.113.110" });
+  const b = await banc.connecter("b@exemple.test", { pseudo: "Abel", ip: "203.0.113.111" });
+  await b.post(`/api/parties/${p.id}/rejoindre`);
+  await a.post(`/api/parties/${p.id}/rejoindre`);
+  banc.env.DB.sqlite.prepare("UPDATE participations SET rejoint_le = 1").run();
+  assert.deepEqual((await hote.get(`/api/parties/${p.id}`)).corps.inscrits.map((i) => i.pseudo), ["Hôtesse", "Abel", "Zed"]);
 });
