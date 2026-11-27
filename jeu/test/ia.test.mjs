@@ -199,8 +199,9 @@ test("plafonds : par joueur, par partie et neurones du jour ; au-delà, secours 
   assert.equal(bilan.jour, jourUTC());
   assert.ok(bilan.appels >= 4 && bilan.secours >= 2);
   assert.equal(bilan.plafonds.joueurParPartie, 2);
-  assert.ok(bilan.coutEstime > 8000);
-  assert.ok(bilan.parFournisseur.some((l) => l.fournisseur === "workers-ai" && l.unite === "neurones"));
+  assert.ok(bilan.neurones > 8000 && bilan.parFournisseur["workers-ai"].neurones > 8000);
+  assert.ok(bilan.coutEstime > 0.08 && bilan.coutEstime < 0.1, "coût estimé en euros");
+  assert.ok(bilan.parFournisseur.secours.appels >= 2);
   assert.ok(Math.abs(neurones("@cf/google/gemma-4-26b-a4b-it", 1000, 50) - 10.45) < 0.01);
 });
 

@@ -61,6 +61,10 @@ export function compteur(db, p = PLAFONDS, horloge = () => Date.now()) {
   };
 }
 
+/** Prix Workers AI au-delà du quota gratuit : 0,011 $ les 1 000 neurones (≈ 0,0000105 € le neurone, à titre indicatif). */
+const EUROS_PAR_NEURONE = 0.0000105;
+const arrondi = (x) => Math.round(x * 10000) / 10000;
+
 /** Bilan du jour pour la page d'administration (`GET /api/admin/ia`). */
 export async function bilan(db, env = {}, horloge = () => Date.now()) {
   const jour = jourUTC(horloge());
@@ -71,19 +75,24 @@ export async function bilan(db, env = {}, horloge = () => Date.now()) {
        FROM ia_usage WHERE jour = ?1 GROUP BY fournisseur ORDER BY fournisseur`,
     ).bind(jour).all()).results || []
     : [];
-  const parFournisseur = lignes.map((l) => ({
-    fournisseur: l.fournisseur, appels: l.appels, jetonsEntree: l.jetonsEntree, jetonsSortie: l.jetonsSortie,
-    coutEstime: Math.round(l.cout * 100) / 100, unite: l.fournisseur === "workers-ai" ? "neurones" : l.fournisseur === "secours" || l.fournisseur === "simulee" ? "aucune" : "euros",
-    parties: l.parties,
-  }));
-  const wa = parFournisseur.find((l) => l.fournisseur === "workers-ai");
+  const parFournisseur = {};
+  for (const l of lignes) {
+    const unite = l.fournisseur === "workers-ai" ? "neurones" : l.fournisseur === "secours" || l.fournisseur === "simulee" ? "aucune" : "euros";
+    parFournisseur[l.fournisseur] = {
+      appels: l.appels, jetonsEntree: l.jetonsEntree, jetonsSortie: l.jetonsSortie, parties: l.parties,
+      neurones: unite === "neurones" ? Math.round(l.cout * 10) / 10 : 0,
+      coutEstime: arrondi(unite === "neurones" ? l.cout * EUROS_PAR_NEURONE : unite === "euros" ? l.cout : 0),
+    };
+  }
+  const lignesF = Object.entries(parFournisseur);
   return {
     jour,
     fournisseur: env.IA_FOURNISSEUR || "workers-ai",
     modele: env.IA_MODELE || null,
-    appels: parFournisseur.filter((l) => l.fournisseur !== "secours").reduce((s, l) => s + l.appels, 0),
-    secours: parFournisseur.find((l) => l.fournisseur === "secours")?.appels || 0,
-    coutEstime: wa ? wa.coutEstime : 0,
+    appels: lignesF.filter(([f]) => f !== "secours").reduce((s, [, l]) => s + l.appels, 0),
+    secours: parFournisseur.secours?.appels || 0,
+    neurones: parFournisseur["workers-ai"]?.neurones || 0,
+    coutEstime: arrondi(lignesF.reduce((s, [, l]) => s + l.coutEstime, 0)),
     plafonds: plafonds(env),
     parFournisseur,
   };
