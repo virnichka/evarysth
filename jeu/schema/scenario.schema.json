@@ -50,13 +50,14 @@
     "lieux": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/lieu" } },
     "personnages": { "type": "array", "minItems": 2, "items": { "$ref": "#/$defs/personnage" } },
     "verite": {
+      "description": "Un crime : coupable, mobile, modeOperatoire, chronologie. Plusieurs crimes ou vérités tirées au sort : crimes (exclusif des champs d'un crime).",
       "type": "object", "additionalProperties": false,
-      "required": ["coupable", "mobile", "modeOperatoire", "chronologie"],
       "properties": {
         "coupable": { "$ref": "#/$defs/id" },
         "mobile": { "type": "string", "minLength": 1 },
         "modeOperatoire": { "type": "string", "minLength": 1 },
-        "chronologie": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fait" } }
+        "chronologie": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fait" } },
+        "crimes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/crime" } }
       }
     },
     "indices": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/indice" } },
@@ -154,6 +155,35 @@
         }
       }
     },
+    "crime": {
+      "type": "object", "additionalProperties": false, "required": ["id", "nom", "question", "variantes"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "nom": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "question": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "variantes": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/variante" } }
+      }
+    },
+    "variante": {
+      "description": "Une version de la vérité d'un crime, tirée au sort au lancement",
+      "type": "object", "additionalProperties": false, "required": ["id", "coupable", "mobile", "modeOperatoire", "chronologie"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "coupable": { "$ref": "#/$defs/id" },
+        "mobile": { "type": "string", "minLength": 1 },
+        "modeOperatoire": { "type": "string", "minLength": 1 },
+        "chronologie": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/fait" } },
+        "sait": { "description": "Savoirs ajoutés aux personnages quand cette variante est tirée", "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }, "additionalProperties": { "type": "array", "items": { "type": "string", "maxLength": 400 } } },
+        "cache": { "description": "Secrets ajoutés aux personnages quand cette variante est tirée", "type": "object",
+          "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }, "additionalProperties": { "type": "array", "items": { "$ref": "#/$defs/secret" } } }
+      }
+    },
+    "variantes": {
+      "description": "Variantes « crime.variante » : présent si l'une d'elles est tirée",
+      "type": "array", "minItems": 1, "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*\\.[a-z0-9]+(-[a-z0-9]+)*$" }
+    },
     "secret": {
       "type": "object", "additionalProperties": false, "required": ["id", "texte"],
       "properties": {
@@ -185,13 +215,15 @@
         "depart": { "description": "Indice remis au lancement aux personnages listés", "$ref": "#/$defs/ids" },
         "prouve": { "type": "string", "minLength": 1, "maxLength": 300 },
         "vrai": { "type": "boolean" },
+        "crime": { "description": "Crime dont l'indice accuse ou disculpe (défaut : le premier)", "$ref": "#/$defs/id" },
         "accuse": { "$ref": "#/$defs/ids" },
         "disculpe": { "$ref": "#/$defs/ids" },
         "apparition": { "type": "object", "additionalProperties": false,
           "properties": {
             "tourMin": { "$ref": "#/$defs/tour" },
             "requiert": { "$ref": "#/$defs/ids" },
-            "difficultes": { "type": "array", "uniqueItems": true, "items": { "enum": ["facile", "normale", "difficile"] } }
+            "difficultes": { "type": "array", "uniqueItems": true, "items": { "enum": ["facile", "normale", "difficile"] } },
+            "variantes": { "$ref": "#/$defs/variantes" }
           } }
       }
     },
@@ -203,7 +235,8 @@
         "texte": { "type": "string", "minLength": 1, "maxLength": 1200 },
         "pour": { "$ref": "#/$defs/ids" },
         "deplace": { "type": "object", "propertyNames": { "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" }, "additionalProperties": { "$ref": "#/$defs/id" } },
-        "revele": { "$ref": "#/$defs/ids" }
+        "revele": { "$ref": "#/$defs/ids" },
+        "variantes": { "$ref": "#/$defs/variantes" }
       }
     },
     "interdit": {

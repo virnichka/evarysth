@@ -23,6 +23,8 @@ export const LIMITES = Object.freeze({
   joueursMin: 2,
   joueursMax: 10,
   emailsParJourEtPartie: 1,
+  crimesMax: 3, // crimes d'un scénario (un vote par crime)
+  variantesParCrime: 4, // versions de la vérité tirées au sort, par crime
 });
 
 /** Réglages d'une partie ; `v1: false` = prévu mais pas encore proposé. */

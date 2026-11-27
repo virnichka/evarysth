@@ -20,9 +20,9 @@ le navigateur n'en reçoit que la vue de son joueur. Un brouillon local se range
 | `sites[]` | Lieux principaux (facultatif) : `id`, `nom`, `description`, `plan` (taille de son plan) ; voir « Sites » |
 | `lieux[]` | Pièce (salle) : `site`, `entree`, `liaisons` (réciproques), `verrou` (indice qui l'ouvre), `plan` (rectangle sur le plan), `depart`, `elements[]` fouillables (`type` dessiné par le thème, `zone` en % de la vue de pièce, texte `vide`) |
 | `personnages[]` | Identité, `presentation` (publique), `caractere` (voix), `jouable`, `sait`, `cache[]` (secret, mensonge, `cedeSi.indice`, aveu), `objectifSecret`, `emploiDuTemps`, `actionSpeciale`, `initiatives`, `secours` (réponses sans IA : `defaut`, `esquive`, réaction par indice) |
-| `verite` | Coupable (personnage jouable en mode Suspects), mobile, mode opératoire, `chronologie[]` horodatée avec témoins (rejouée à la révélation) |
-| `indices[]` | Texte, lieu et élément où il se trouve (ou `depart` : remis au lancement), ce qu'il `prouve`, `vrai`, `accuse` / `disculpe`, `apparition` (tour minimal, indices prérequis, difficultés) |
-| `evenements[]` | Par tour (0 = récit de départ) : texte, destinataires (`pour`), déplacements de personnages, indices révélés |
+| `verite` | Un crime : coupable (personnage jouable en mode Suspects), mobile, mode opératoire, `chronologie[]` horodatée avec témoins (rejouée à la révélation). Plusieurs crimes ou vérités tirées au sort : `crimes[]` (voir ci-dessous) |
+| `indices[]` | Texte, lieu et élément où il se trouve (ou `depart` : remis au lancement), ce qu'il `prouve`, `vrai`, `accuse` / `disculpe` (pour le `crime` indiqué, défaut : le premier), `apparition` (tour minimal, indices prérequis, difficultés, `variantes`) |
+| `evenements[]` | Par tour (0 = récit de départ) : texte, destinataires (`pour`), déplacements de personnages, indices révélés, `variantes` |
 | `garde.interdits[]` | Motifs qu'aucune réponse de personnage ne doit contenir, sauf ceux listés dans `sauf` |
 
 ## Sites
@@ -65,6 +65,33 @@ défaut et revient à l'IA.
   d'un rôle jouable écrit en dur dans un texte. Sans `fiche.identites`, les repères restent permis (identités par défaut)
   et rien n'est demandé aux joueurs.
 
+## Plusieurs crimes et vérités tirées au sort
+
+`verite.crimes[]` remplace les champs d'un crime (les deux formes s'excluent ; `verite` à un crime équivaut à un crime
+`principal` à une seule variante). Au plus `LIMITES.crimesMax` crimes et `LIMITES.variantesParCrime` variantes par crime.
+
+```json
+"verite": { "crimes": [
+  { "id": "photos", "nom": "Les photos", "question": "Qui a posté les photos compromettantes ?",
+    "variantes": [
+      { "id": "a", "coupable": "capitaine", "mobile": "…", "modeOperatoire": "…", "chronologie": [ … ],
+        "sait": { "mousse": ["Il a vu {capitaine.prenom} pianoter sur son téléphone à 3 h."] },
+        "cache": { "capitaine": [ { "id": "photos-a", "texte": "…", "mensonge": "…", "cedeSi": { "indice": "historique" } } ] } },
+      { "id": "b", "coupable": "vigie", … } ] },
+  { "id": "reserve", "nom": "La réserve", "question": "Qui a volé la réserve ?", "variantes": [ … ] } ] }
+```
+
+- Au lancement, une variante est tirée par crime (graine de la partie, hasard équiprobable) : parfois le même coupable
+  pour deux crimes, parfois deux. Le tirage reste côté serveur jusqu'à la révélation.
+- `sait` / `cache` d'une variante s'ajoutent à ceux des personnages quand elle est tirée (ce qu'ils savent et cachent
+  de cette version) ; le reste de leur fiche est commun.
+- Contenu propre à une version : `indices[].apparition.variantes` et `evenements[].variantes`, liste de `"crime.variante"`
+  (présent si l'une d'elles est tirée ; sans `variantes`, toujours présent). Un indice qui accuse ou disculpe porte le
+  `crime` qu'il concerne.
+- Un vote par crime (question `question`), révélation et points par crime.
+- Les `garde.interdits` s'appliquent quelle que soit la version ; le contrôle de sortie de l'IA protège les coupables de
+  toutes les variantes.
+
 ## Tours
 
 Les tours s'écrivent sur une base de 5. Pour une partie en N tours (`REGLAGES.durees[].tours`), le tour t devient
@@ -75,7 +102,8 @@ Le dernier tour est celui du vote.
 ## Adaptation à la partie
 
 - Nombre de joueurs : chaque joueur reçoit un personnage `jouable` ; les autres sont joués par l'IA.
-- Mode Suspects : le joueur tiré au sort reçoit `verite.coupable`.
+- Mode Suspects : chaque coupable tiré reçoit un joueur tiré au sort (un joueur différent par coupable tant qu'il en
+  reste ; un même joueur porte deux crimes si la variante tirée le veut).
 - Identités réelles (`fiche.identites: true`) : chaque joueur incarne son rôle sous sa propre identité (voir ci-dessous).
 - Difficulté : un indice dont `apparition.difficultes` exclut la difficulté de la partie n'apparaît pas ; en Facile,
   l'IA rend les personnages plus bavards.
@@ -95,7 +123,9 @@ schéma (une erreur de schéma arrête là), puis :
   des preuves comptent les changements de site (1 action, arrivée à l'entrée).
 - **Chronologie** : faits dans l'ordre (un recul de plus de 12 h passe au lendemain : 23:40 puis 00:10) ; personne à
   deux endroits à la même heure (auteur ou témoin), personne qui remonte le temps.
-- **Une seule solution** : aucun indice vrai n'accuse un innocent ni ne disculpe le coupable ; au moins un indice vrai
+- **Variantes** : chaque combinaison de variantes (une par crime) est contrôlée comme un scénario à part (tout ce qui
+  suit) ; les `"crime.variante"` cités existent, `indices[].crime` existe, nombres de crimes et de variantes bornés.
+- **Une seule solution** (par crime) : aucun indice vrai n'accuse un innocent ni ne disculpe le coupable ; au moins un indice vrai
   accuse le coupable ; chaque innocent accusé par une fausse piste est disculpé par un indice vrai.
 - **Indices suffisants, sans hasard** : pour chaque durée et difficulté annoncées et chaque ensemble de personnages
   joués possible (coupable compris en mode Suspects, de `joueurs.min` à `joueurs.max`), toutes les pièces s'ouvrent et
@@ -125,8 +155,8 @@ fondues en 3 tours, rendez-vous d'initiative dans une pièce où le personnage n
 4. Contrôler : `node jeu/outils/verifier-scenario.mjs scenarios/prives/<id>.json --simuler` (n'affiche jamais la
    solution). `--simuler` joue des parties avec le moteur (`outils/simulation.mjs` : joueurs méthodiques qui fouillent,
    se montrent leurs indices, font céder les personnages de l'IA et votent d'après les indices réunis) pour chaque
-   durée, difficulté et nombre de joueurs extrême. `cd jeu && node --test` contrôle aussi le scénario privé local
-   `scenarios/prives/manoir-grevin.json` s'il existe.
+   durée, difficulté, nombre de joueurs extrême et combinaison de variantes. `cd jeu && node --test` contrôle aussi
+   le scénario privé local `scenarios/prives/manoir-grevin.json` s'il existe.
 
 ## Charger un scénario
 
