@@ -13,6 +13,7 @@ export function fauxPartie() {
     get: (id) => ({
       initialiser: async (init) => { appels.push({ id, methode: "initialiser", init }); return { prochainTourLe: init.maintenant + 3_600_000 }; },
       avancer: async () => null,
+      quitter: async (compteId) => { appels.push({ id, methode: "quitter", compteId }); return {}; },
     }),
   };
 }

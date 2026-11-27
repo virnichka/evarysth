@@ -177,6 +177,7 @@ test("suppression du compte : parties non lancées quittées, « Joueur parti »
     assert.deepEqual(det.corps.inscrits.map((i) => i.pseudo), ["Hôtesse", "Joueur parti"]);
     assert.deepEqual((await hote.get(`/api/parties/${attente.id}`)).corps.inscrits.map((i) => i.pseudo), ["Hôtesse"]);
     assert.equal(banc.env.DB.sqlite.prepare("SELECT COUNT(*) AS n FROM comptes WHERE email LIKE '%parti@%'").get().n, 0, "e-mail conservé");
+    assert.deepEqual(banc.env.PARTIE.appels.filter((x) => x.methode === "quitter").map((x) => [x.id, x.compteId]), [[`id:${lancee.id}`, a.compte.id]]);
 
     // L'hôte qui part : sa partie en attente disparaît, la partie lancée garde un hôte « Joueur parti ».
     assert.equal((await hote.del("/api/moi")).statut, 204);
@@ -292,4 +293,29 @@ test("plafond par IP sur les invitations et les inscriptions ; dernier admin", a
   await admin.post("/api/admin/hotes", { email: "second@exemple.test" });
   banc.env.DB.sqlite.prepare("UPDATE comptes SET role = 'admin' WHERE email = 'second@exemple.test'").run();
   assert.equal((await admin.del("/api/moi")).statut, 204);
+});
+
+test("Durable Object : erreur métier renvoyée { erreur }, réponse sans échéance, quitter absent", async () => {
+  const { banc, hote } = await banc3();
+  const { corps: { partie: p } } = await hote.post("/api/parties", REGLAGES_OK);
+  const a = await banc.connecter("a@exemple.test", { pseudo: "A", ip: "203.0.113.90" });
+  await a.post(`/api/parties/${p.id}/rejoindre`);
+  const vrai = banc.env.PARTIE.get;
+  banc.env.PARTIE.get = () => ({ initialiser: async () => ({ erreur: { code: "requete_invalide", message: "Personnage inconnu" } }) });
+  const r = await hote.post(`/api/parties/${p.id}/lancer`);
+  assert.equal(r.statut, 400);
+  assert.equal(r.corps.erreur.message, "Personnage inconnu");
+  assert.deepEqual({ ...banc.env.DB.sqlite.prepare("SELECT etat, lance_le FROM parties").get() }, { etat: "attente", lance_le: null });
+  banc.env.PARTIE.get = () => ({ initialiser: async () => ({}) });
+  const err = console.error; console.error = () => {};
+  try {
+    assert.equal((await hote.post(`/api/parties/${p.id}/lancer`)).statut, 500, "en_cours sans prochainTourLe");
+    assert.equal(banc.env.DB.sqlite.prepare("SELECT etat FROM parties").get().etat, "attente");
+    banc.env.PARTIE.get = vrai;
+    const brevo = fauxBrevo();
+    try { assert.equal((await hote.post(`/api/parties/${p.id}/lancer`)).statut, 200); } finally { brevo.restaurer(); }
+    banc.env.PARTIE.get = () => ({}); // quitter pas encore livré : la suppression aboutit quand même
+    assert.equal((await a.del("/api/moi")).statut, 204);
+  } finally { console.error = err; }
+  assert.equal((await hote.get(`/api/parties/${p.id}`)).corps.inscrits[1].pseudo, "Joueur parti");
 });

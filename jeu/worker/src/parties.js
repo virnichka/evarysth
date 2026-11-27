@@ -189,13 +189,17 @@ async function lancer({ env, ctx, compte, params, corps }) {
       vus.add(pid);
     }
     const stub = env.PARTIE.get(env.PARTIE.idFromName(l.id));
-    ({ prochainTourLe } = await stub.initialiser({
+    const r = await stub.initialiser({
       partie: { id: l.id, titre: l.titre, scenario: l.scenario_id, hoteId: l.hote_id },
       scenario,
       joueurs: liste.map((i) => ({ compteId: i.compte_id, pseudo: i.pseudo, ...(attribution[i.compte_id] ? { personnage: attribution[i.compte_id] } : {}) })),
       reglages: lireJson(l.reglages),
       maintenant,
-    }));
+    });
+    // Erreur métier du Durable Object : renvoyée `{ erreur: { code, message } }`, pas levée à travers le RPC.
+    if (r?.erreur) throw new ErreurApi(r.erreur.code, r.erreur.message || "La partie n'a pas pu démarrer");
+    prochainTourLe = r?.prochainTourLe;
+    if (!Number.isFinite(prochainTourLe)) throw new Error(`initialiser sans prochainTourLe : ${JSON.stringify(r)?.slice(0, 200)}`);
   } catch (e) {
     await liberer();
     if (e instanceof ErreurApi) throw e;
@@ -203,7 +207,7 @@ async function lancer({ env, ctx, compte, params, corps }) {
     throw new ErreurApi("erreur_serveur", "La partie n'a pas pu démarrer : réessayez.");
   }
   const fait = await env.DB.prepare("UPDATE parties SET etat = 'en_cours', prochain_tour_le = ?2 WHERE id = ?1 AND etat = 'attente'")
-    .bind(l.id, prochainTourLe ?? null).run();
+    .bind(l.id, prochainTourLe).run();
   if (!fait.meta?.changes) throw new ErreurApi("conflit", "La partie a été arrêtée pendant son lancement");
 
   const envois = Promise.allSettled(liste.filter((i) => i.alerte_email && i.email.includes("@")).map(async (i) => {

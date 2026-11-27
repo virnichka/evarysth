@@ -175,6 +175,18 @@ async function supprimerMoi({ env, compte }) {
     await env.DB.prepare("UPDATE comptes SET email = ?2, pseudo = ?3, role = 'joueur', reglages = '{}' WHERE id = ?1")
       .bind(id, `parti:${id}`, PSEUDO_PARTI).run();
     await env.DB.prepare("UPDATE participations SET alerte_email = 0, alerte_notif = 0 WHERE compte_id = ?1").bind(id).run();
+    // Participation conservée : le Durable Object de chaque partie en cours marque le joueur « Joueur parti » (quitter).
+    const { results } = await env.DB.prepare(
+      "SELECT p.id FROM participations pa JOIN parties p ON p.id = pa.partie_id WHERE pa.compte_id = ?1 AND pa.exclu = 0 AND p.etat = 'en_cours'"
+    ).bind(id).all();
+    for (const { id: partieId } of results) {
+      try {
+        const r = await env.PARTIE.get(env.PARTIE.idFromName(partieId)).quitter(id);
+        if (r?.erreur) console.error("quitter refusé", partieId, r.erreur.code);
+      } catch (e) {
+        console.error("quitter impossible", partieId, e?.message || e);
+      }
+    }
   } else {
     await env.DB.prepare("DELETE FROM comptes WHERE id = ?1").bind(id).run();
   }
