@@ -16,6 +16,8 @@ IA_PLAFOND_NEURONES = "8000"                  # neurones Workers AI par jour (qu
 IA_DELAI_MS = "12000"                         # délai maximal d'un appel, puis réponse de secours
 EMAIL_FROM = "jeu@evarysth.fr"
 EMAIL_NOM = "Evarysth — Enquêtes"
+# "test" : e-mails envoyés aux seuls comptes admin (les autres sont journalisés et ignorés) ; "ouvert" : envoi normal.
+EMAIL_MODE = "test"
 SITE_URL = "https://jeu.evarysth.fr"
 
 [[d1_databases]]
