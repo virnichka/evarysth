@@ -5,6 +5,7 @@ import { traiter } from "../../worker/src/routes.js";
 import { creerD1 } from "./d1.mjs";
 import { Deroulement } from "../../worker/src/moteur/deroulement.js";
 import { iaSimulee } from "../../worker/src/ia/index.js";
+import { apresTour } from "../../worker/src/alertes.js";
 
 /** Faux Durable Object `Partie` : enregistre les appels, `initialiser` renvoie une échéance à +1 h. */
 export function fauxPartie() {
@@ -36,16 +37,16 @@ export function fauxBrevo({ statut = 201 } = {}) {
 
 /**
  * Vrai moteur du lot B (moteur/deroulement.js) derrière l'interface RPC du Durable Object : une instance par partie,
- * stockage en mémoire, IA simulée, même base D1 que le Worker. `instances` : Map id → Deroulement.
+ * stockage en mémoire, IA simulée, même base D1 que le Worker, alertes du lot F (avec `env`). `instances` : Map id → Deroulement.
  */
-export function partieReelle(db) {
+export function partieReelle(db, env = null) {
   const instances = new Map(), appels = [];
   const stockMemoire = () => { const m = new Map(); return { lire: (c) => (m.has(c) ? structuredClone(m.get(c)) : null), ecrire: (c, v) => m.set(c, structuredClone(v)) }; };
   return {
     appels, instances,
     idFromName: (nom) => `id:${nom}`,
     get: (id) => {
-      if (!instances.has(id)) instances.set(id, new Deroulement({ stock: stockMemoire(), ia: iaSimulee(), db }));
+      if (!instances.has(id)) instances.set(id, new Deroulement({ stock: stockMemoire(), ia: iaSimulee(), db, ...(env ? { apresTour: (p, r) => apresTour(env, p, r) } : {}) }));
       const d = instances.get(id);
       return new Proxy(d, { get: (cible, methode) => (typeof cible[methode] === "function"
         ? (...args) => { appels.push({ id, methode }); return cible[methode](...args); } : cible[methode]) });
@@ -55,7 +56,8 @@ export function partieReelle(db) {
 
 export function creerBanc({ partieReelle: reelle = false, ...envEnPlus } = {}) {
   const DB = creerD1();
-  const env = { DB, PARTIE: reelle ? partieReelle(DB) : fauxPartie(), EMAIL_MODE: "ouvert", BREVO_API_KEY: "cle-de-test", EMAIL_FROM: "jeu@exemple.test", EMAIL_NOM: "Test", SITE_URL: "https://jeu.exemple.test", ...envEnPlus };
+  const env = { DB, PARTIE: null, EMAIL_MODE: "ouvert", BREVO_API_KEY: "cle-de-test", EMAIL_FROM: "jeu@exemple.test", EMAIL_NOM: "Test", SITE_URL: "https://jeu.exemple.test", ...envEnPlus };
+  env.PARTIE = reelle ? partieReelle(DB, env) : fauxPartie();
   const attentes = [];
   const ctx = { waitUntil: (p) => attentes.push(p) };
 

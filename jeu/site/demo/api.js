@@ -410,8 +410,8 @@ export function creerFausseApi(stockage = null, horloge = () => Date.now()) {
       if (p.jeu.phase !== "revelation") refus("interdit", "La révélation n'est pas encore ouverte.");
       return revelation(p);
     }, "jeu"],
-    ["GET", "/api/parties/:id/journal", (c, { p }) => { p.jeu.journalLu = p.jeu.journal.length; return { tours: copie(p.jeu.journal) }; }, "jeu"],
-    ["PATCH", "/api/parties/:id/alertes", (c, { p }) => { p.jeu.alertes = { ...p.jeu.alertes, ...c }; }, "jeu"],
+    ["GET", "/api/parties/:id/journal", (c, { p }) => { p.jeu.journalLu = p.jeu.journal.length; return { tours: copie(p.jeu.journal), alertes: { email: true, notif: false, ...p.jeu.alertes } }; }, "jeu"],
+    ["PATCH", "/api/parties/:id/alertes", (c, { p }) => { p.jeu.alertes = { ...p.jeu.alertes, ...c }; return { alertes: { email: true, notif: false, ...p.jeu.alertes } }; }, "jeu"],
     ["GET", "/api/admin/hotes", () => ({ hotes: etat.hotes }), "admin"],
     ["POST", "/api/admin/hotes", (c) => {
       if (!/^[^@\s]+@[^@\s]+$/.test(c.email || "")) refus("requete_invalide", "Adresse e-mail invalide.");

@@ -18,14 +18,15 @@ export async function journal(ctx) {
   });
   corps.append(zone, h("section", { class: "carte" }, h("label", { class: "interrupteur" },
     h("span", {}, h("b", {}, "Recevoir le récit de chaque tour par e-mail"), h("span", { class: "doux petit", style: { display: "block" } }, "Pour cette partie seulement.")), caseEmail)));
-  let tours;
-  try { ({ tours } = await get(`/api/parties/${id}/journal`)); }
+  let tours, alertes;
+  try { ({ tours, alertes } = await get(`/api/parties/${id}/journal`)); }
   catch (e) {
     vider(zone).append(h("section", { class: "carte" }, h("h2", { style: { marginTop: 0 } }, e.bientot ? "Le journal arrive bientôt" : "Journal indisponible"),
       h("p", { class: "doux", style: { margin: 0 } }, e.bientot ? "Les récits de chaque tour s'afficheront ici." : texteErreur(e))));
     return;
   }
   if (!ctx.actuel()) return;
+  if (typeof alertes?.email === "boolean") caseEmail.checked = alertes.email;
   const dist = distribution(vue);
   vider(zone).append(tours.length ? [...tours].reverse().map((t) => h("article", { class: "carte tour-journal" },
     h("p", { class: "origine petit doux", style: { margin: "0 0 4px", textTransform: "uppercase", letterSpacing: ".08em" } }, t.tour === 0 ? "Prologue" : `Tour ${t.tour}`),
