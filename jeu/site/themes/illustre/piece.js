@@ -48,6 +48,8 @@ export function scenePiece(lieu, { ambiance = "jour", surElement } = {}) {
       return m;
     }),
     s("rect", { width: LV, height: HV, class: "voile-scene" }));
+  // Illustration du scénario (lieu.illustration) : remplace le dessin ; en cas d'échec de chargement, le dessin revient.
+  const image = lieu.illustration ? h("img", { class: "scene-image", src: lieu.illustration, alt: "", decoding: "async", onerror: (ev) => ev.currentTarget.replaceWith(svg) }) : null;
   const zones = h("div", { class: "scene-zones" }, (lieu.elements || []).map((e) =>
     h("button", {
       type: "button", class: ["zone-element", e.fouille && "fouille"], "data-element": e.id,
@@ -56,7 +58,7 @@ export function scenePiece(lieu, { ambiance = "jour", surElement } = {}) {
       onclick: (ev) => surElement?.(e, ev.currentTarget),
     }, h("span", { class: "zone-nom" }, e.nom))));
   const voileLampe = h("div", { class: "lampe", "aria-hidden": "true" });
-  const scene = h("div", { class: ["scene", `ambiance-${ambiance}`] }, svg, voileLampe, zones);
+  const scene = h("div", { class: ["scene", `ambiance-${ambiance}`, image && "illustree"], role: image ? "img" : null, "aria-label": image ? `Illustration : ${lieu.nom}` : null }, image || svg, voileLampe, zones);
   return {
     scene,
     lampe(zone) {

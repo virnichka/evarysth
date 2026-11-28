@@ -108,3 +108,23 @@ test("la fausse API suit le contrat (vue joueur, actions, vote, révélation)", 
   assert.ok(r.scores.every((s) => s.parCrime?.[r.crimes[0].id]), "scores.parCrime");
   assert.equal(t("GET", "/api/rien").statut, 404);
 });
+
+test("illustrations des pièces : image présente, pièces et éléments du décor public, zones dans la vue", async () => {
+  const { decors, illustrer } = await import("../site/decors/index.js");
+  const { readFileSync, existsSync, readdirSync } = await import("node:fs");
+  for (const [scenario, pieces] of Object.entries(decors())) {
+    const decor = JSON.parse(readFileSync(new URL(`../scenarios/${scenario}.public.json`, import.meta.url), "utf8"));
+    for (const [lieuId, zones] of Object.entries(pieces)) {
+      const lieu = decor.lieux.find((l) => l.id === lieuId);
+      assert.ok(lieu, `${scenario} : pièce inconnue ${lieuId}`);
+      assert.ok(existsSync(new URL(`../site/decors/${scenario}/${lieuId}.webp`, import.meta.url)), `${scenario}/${lieuId}.webp manquant`);
+      for (const [id, z] of Object.entries(zones)) {
+        assert.ok(lieu.elements.some((e) => e.id === id), `${scenario}/${lieuId} : élément inconnu ${id}`);
+        assert.ok(z.x >= 0 && z.y >= 0 && z.x + z.l <= 100 && z.y + z.h <= 100, `${id} : zone hors de la vue`);
+      }
+      assert.equal(illustrer(lieu, scenario).illustration, `/decors/${scenario}/${lieuId}.webp`);
+    }
+    for (const f of readdirSync(new URL(`../site/decors/${scenario}/`, import.meta.url))) assert.ok(pieces[f.replace(/\.webp$/, "")], `${f} : image sans zones`);
+  }
+  assert.equal(illustrer({ id: "hall", elements: [] }, "inconnu").illustration, undefined, "sans illustration : lieu inchangé");
+});

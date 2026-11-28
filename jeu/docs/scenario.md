@@ -163,3 +163,11 @@ fondues en 3 tours, rendez-vous d'initiative dans une pièce où le personnage n
 L'administrateur l'envoie à la base : `node jeu/outils/charger-scenario.mjs <fichier.json> [--visibilite=…]`, ou
 `PUT /api/admin/scenarios/:id`. Les deux appliquent le schéma puis le vérificateur et refusent un scénario incohérent
 (liste des erreurs dans la réponse). Le fichier ne passe jamais par le dépôt.
+
+## Illustrations des pièces
+
+Une pièce peut avoir une illustration propre au scénario : `site/decors/<scénario>/<lieu>.webp` (16:10, environ
+960 × 600, ~60 à 100 Ko), déclarée avec les zones de ses éléments recalées sur l'image dans `site/decors/index.js`
+(en % de la vue, comme `zone`). Le thème l'affiche à la place du dessin, éclaircie le jour et assombrie la nuit ; une
+pièce sans illustration garde le dessin. Le test `interface.test.mjs` vérifie images, pièces, éléments et zones.
+Les illustrations d'un scénario partagent un même style (même prompt de génération, même cadrage de face, même lumière).

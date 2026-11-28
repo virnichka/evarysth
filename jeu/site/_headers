@@ -6,3 +6,7 @@
   X-Robots-Tag: noindex
   Permissions-Policy: camera=(), geolocation=(), microphone=(self)
   Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
+
+# Illustrations des pièces : chargées une à une, gardées une semaine.
+/decors/*
+  Cache-Control: public, max-age=604800
