@@ -2,6 +2,7 @@
 import { h, vider, mouvementReduit } from "../dom.js";
 import { post } from "../api.js";
 import { lien, annonce, texteErreur, icone } from "../ui.js";
+import { illustrer } from "../../decors/index.js";
 import { chargerPartie, cadre, memoriserVue, distribution, autresPresents } from "./partie.js";
 
 export function carteIndice(indice, { deplie = false } = {}) {
@@ -17,7 +18,7 @@ export async function piece(ctx) {
   const id = ctx.params.id;
 
   const rendre = (vue, { trouves = [], texte, choisi } = {}) => {
-    const lieu = vue.plan.lieux.find((l) => l.id === vue.moi.lieu);
+    const lieu = illustrer(vue.plan.lieux.find((l) => l.id === vue.moi.lieu), vue.plan.scenario);
     const site = (vue.plan.sites?.length || 0) > 1 ? vue.plan.sites.find((x) => x.id === lieu?.site)?.nom : null;
     const corps = cadre(ctx, vue, { onglet: "plan", titre: site && lieu ? `${lieu.nom} · ${site}` : lieu?.nom });
     const n = vue.moi.actionsRestantes;

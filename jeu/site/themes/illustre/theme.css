@@ -91,6 +91,8 @@ h1, h2, h3, .titre { font-family: var(--police-titre); font-weight: 600; letter-
 /* --- Pièce (vue de face) --------------------------------------------------------------------------------------- */
 .scene { position: relative; aspect-ratio: 16 / 10; width: 100%; border-radius: 12px; overflow: hidden; background: #2a1d18;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .3), var(--ombre); }
+.scene-image { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: filter .6s; }
+.ambiance-jour .scene-image { filter: brightness(1.1) saturate(1.05); } .ambiance-nuit .scene-image { filter: brightness(.78) saturate(.9); }
 .scene-dessin { position: absolute; inset: 0; width: 100%; height: 100%; filter: var(--filtre-dessin); }
 .papier-peint { fill: #7f8f6a; } .papier-peint-raie { fill: #6f7f5b; }
 .ciel { fill: #a9c8d8; } .ambiance-soir .ciel { fill: #d79a6a; } .ambiance-nuit .ciel { fill: #1c2540; }
