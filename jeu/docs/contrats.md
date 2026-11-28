@@ -118,7 +118,7 @@ atteignable par les liaisons sans traverser une pièce verrouillée.
            "personnage": { "id": "heloise", "nom": "Héloïse Grévin", "presentation": "…", "role": "suspect", "coupableDe": [],
                            "sait": ["…"], "objectifSecret": "…", "actionSpeciale": null },
            "interrogatoire": { "personnage": "albert", "questionsRestantes": 2 } },
-  "plan": { "l": 12, "h": 11, "theme": "illustre",
+  "plan": { "l": 12, "h": 11, "theme": "illustre", "scenario": "manoir-grevin",
             "sites": [ { "id": "manoir", "nom": "Le manoir", "description": null, "l": 12, "h": 11, "entree": "hall" } ],
             "lieux": [ { "id": "hall", "nom": "Hall", "site": "manoir", "plan": { "x": 4, "y": 4, "l": 4, "h": 4 }, "liaisons": ["salon"],
                          "explore": true, "verrouille": false,
@@ -263,3 +263,4 @@ chacun porte le lien du journal (ou de la révélation) et le lien de désinscri
 Le moteur et les scénarios ne connaissent que des identifiants (`lieu`, `element.type`, `personnage`) et des rectangles
 (`plan`, `zone`). Le thème (`site/themes/<id>/`) dessine plan, pièces, éléments par type, portraits, couleurs et sons.
 Un nouveau thème (pixel art) se branche par `habillage.theme` sans toucher au moteur ni aux scénarios.
+`plan.scenario` (identifiant du scénario) permet au thème de trouver les illustrations propres à ce scénario.

@@ -382,6 +382,7 @@ test("verrou : pièce fermée, chemin bloqué, ouverte par l'indice-clé", () =>
   assert.throws(() => agir(e, s, "a", { type: "deplacer", lieu: "jardin" }), (x) => x.code === "action_impossible" && x.message === "La porte du jardin est fermée.");
   assert.equal(e.joueurs.a.actions, 3, "refus sans coût");
   assert.equal(vueJoueur(e, s, "a").plan.lieux.find((l) => l.id === "jardin").verrouille, true);
+  assert.equal(vueJoueur(e, s, "a").plan.scenario, s.id, "le thème connaît le scénario (illustrations)");
   agir(e, s, "a", { type: "deplacer", lieu: "cuisine" });
   agir(e, s, "a", { type: "fouiller", element: "cuisine-table" });
   const r = agir(e, s, "a", { type: "deplacer", lieu: "jardin" });

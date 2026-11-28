@@ -177,7 +177,7 @@ function vueJoueur(p) {
       interrogatoire: j.interrogatoire,
     },
     plan: {
-      l: DECOR.habillage.plan.l, h: DECOR.habillage.plan.h, theme: DECOR.habillage.theme,
+      l: DECOR.habillage.plan.l, h: DECOR.habillage.plan.h, theme: DECOR.habillage.theme, scenario: DECOR.id,
       sites: sitesDe(DECOR).map((x) => ({ id: x.id, nom: x.nom, description: x.description, l: x.plan?.l ?? null, h: x.plan?.h ?? null, entree: x.entree })),
       lieux: DECOR.lieux.map((l) => {
         const explore = j.explores.includes(l.id);
