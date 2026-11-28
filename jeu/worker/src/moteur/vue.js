@@ -55,7 +55,7 @@ export function vueJoueur(etat, scenario, compteId) {
       interrogatoire: j.interrogatoire ? { ...j.interrogatoire } : null,
     },
     plan: {
-      l: scenario.habillage?.plan?.l ?? null, h: scenario.habillage?.plan?.h ?? null, theme: scenario.habillage?.theme ?? "illustre",
+      l: scenario.habillage?.plan?.l ?? null, h: scenario.habillage?.plan?.h ?? null, theme: scenario.habillage?.theme ?? "illustre", scenario: scenario.id ?? null,
       sites: sitesDe(scenario).map((x) => ({ id: x.id, nom: x.nom, description: x.description, l: x.plan?.l ?? null, h: x.plan?.h ?? null, entree: x.entree })),
       lieux: scenario.lieux.map((l) => {
         const explore = j.explores.includes(l.id);
