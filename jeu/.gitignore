@@ -1,4 +1,0 @@
-# Brouillons de scénarios jouables (avec solution) : jamais dans le dépôt
-scenarios/prives/
-*.prive.json
-wrangler.local.toml

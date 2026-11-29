@@ -1,9 +1,0 @@
-# Projet Cloudflare Pages du jeu (jeu.evarysth.fr) — déployé par .github/workflows/jeu.yml.
-# site/ = pages statiques ; functions/api/ relaie /api/* au Worker evarysth-jeu-api (même domaine → cookie simple).
-name = "evarysth-jeu"
-pages_build_output_dir = "site"
-compatibility_date = "2026-10-01"
-
-[[services]]
-binding = "API"
-service = "evarysth-jeu-api"
