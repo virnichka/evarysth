@@ -1,0 +1,29 @@
+# Ménage des branches : supprime sur GitHub les branches données (jamais main), lancé à la main
+# (Actions → « Ménage des branches », ou par Claude) pour les branches fusionnées ou abandonnées.
+name: Ménage des branches
+
+on:
+  workflow_dispatch:
+    inputs:
+      branches:
+        description: "Branches à supprimer, séparées par des espaces"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  menage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Suppression
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCHES: ${{ inputs.branches }}
+        run: |
+          for b in $BRANCHES; do
+            if [ "$b" = "main" ]; then echo "::error::main n'est jamais supprimée"; exit 1; fi
+            if gh api -X DELETE "repos/${{ github.repository }}/git/refs/heads/$b" --silent; then echo "supprimée : $b"
+            else echo "::warning::introuvable ou refusée : $b"; fi
+          done
